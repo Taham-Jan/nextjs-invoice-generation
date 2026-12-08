@@ -1,0 +1,26 @@
+# Dependencies
+node_modules
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# Build outputs
+.next
+out
+dist
+build
+
+# Generated files
+*.tsbuildinfo
+next-env.d.ts
+
+# Legacy directories
+backend
+frontend
+
+# Other
+.git
+.vscode
+.idea
+coverage
+*.log
