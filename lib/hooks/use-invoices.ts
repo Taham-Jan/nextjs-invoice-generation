@@ -104,27 +104,6 @@ async function createInvoice(input: CreateInvoiceInput): Promise<Invoice> {
 }
 
 /**
- * Download invoice document
- */
-async function downloadInvoice(
-  id: string,
-  format: "pdf" | "docx"
-): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(`/api/invoices/${id}/download?format=${format}`);
-
-  if (!response.ok) {
-    const error = await response.json().catch(() => null);
-    throw new Error(error?.message || "Failed to download invoice");
-  }
-
-  const filename =
-    response.headers.get("content-disposition")?.match(/filename="?([^";]+)"?/i)?.[1] ??
-    `invoice-${id}.pdf`;
-
-  return { blob: await response.blob(), filename };
-}
-
-/**
  * Hook to fetch all invoices with optional pagination and filtering
  */
 export function useInvoices(params?: { page?: number; limit?: number; companyId?: string }) {
@@ -203,29 +182,6 @@ export function useCreateInvoice() {
     onSettled: () => {
       // Refetch after error or success
       queryClient.invalidateQueries({ queryKey: invoiceKeys.lists() });
-    },
-  });
-}
-
-/**
- * Hook to download an invoice document
- */
-export function useDownloadInvoice() {
-  return useMutation({
-    mutationFn: async ({ id, format }: { id: string; format: "pdf" | "docx" }) => {
-      const { blob, filename } = await downloadInvoice(id, format);
-
-      // Create a download link and trigger download
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-
-      return blob;
     },
   });
 }

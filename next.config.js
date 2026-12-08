@@ -15,10 +15,6 @@ const nextConfig = {
     formats: ["image/avif", "image/webp"],
   },
 
-  outputFileTracingIncludes: {
-    "/api/invoices/\\[id\\]/download": ["./public/templates/invoice_template.docx"],
-  },
-
   // Compiler options
   compiler: {
     removeConsole:

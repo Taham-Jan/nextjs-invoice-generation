@@ -64,55 +64,63 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+    font-family:
+      -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   }
-  
+
   /* Typography hierarchy */
-  h1, h2, h3, h4, h5, h6 {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     @apply font-semibold tracking-tight;
     line-height: 1.2;
   }
-  
+
   h1 {
     @apply text-4xl mb-4;
   }
-  
+
   h2 {
     @apply text-3xl mb-3;
   }
-  
+
   h3 {
     @apply text-2xl mb-2;
   }
-  
+
   h4 {
     @apply text-xl mb-2;
   }
-  
+
   h5 {
     @apply text-lg mb-1;
   }
-  
+
   h6 {
     @apply text-base mb-1;
   }
-  
+
   p {
     @apply mb-4;
     line-height: 1.6;
   }
-  
+
   /* Consistent spacing for common elements */
   section {
     @apply mb-8;
   }
-  
+
   /* Focus visible styles for accessibility */
   *:focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
-  
+
   /* Ensure proper link styling */
   a {
     @apply text-primary hover:underline;
@@ -123,7 +131,7 @@
   .text-balance {
     text-wrap: balance;
   }
-  
+
   /* Screen reader only - for accessibility */
   .sr-only {
     position: absolute;
@@ -136,7 +144,7 @@
     white-space: nowrap;
     border-width: 0;
   }
-  
+
   /* Skip to main content link for keyboard navigation */
   .skip-to-main {
     position: absolute;
@@ -148,7 +156,7 @@
     text-decoration: none;
     border: 2px solid hsl(var(--primary));
   }
-  
+
   .skip-to-main:focus {
     left: 50%;
     transform: translateX(-50%);
@@ -159,9 +167,11 @@
 /* Smooth transitions for theme changes */
 @media (prefers-reduced-motion: no-preference) {
   :root {
-    transition: background-color 0.3s ease, color 0.3s ease;
+    transition:
+      background-color 0.3s ease,
+      color 0.3s ease;
   }
-  
+
   /* Smooth transitions for interactive elements */
   button,
   a,
@@ -170,17 +180,19 @@
   textarea {
     transition: all 0.15s ease;
   }
-  
+
   /* Card hover effects */
   .card-hover {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease;
   }
-  
+
   .card-hover:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   }
-  
+
   .dark .card-hover:hover {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
   }
@@ -196,7 +208,7 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  
+
   /* Disable Framer Motion animations */
   [data-framer-motion] {
     animation: none !important;
@@ -217,7 +229,8 @@
 
 /* Pulse animation for loading states */
 @keyframes pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 1;
   }
   50% {
@@ -257,4 +270,88 @@
 
 .animate-slide-up {
   animation: slideUp 0.3s ease-out;
+}
+
+@media screen {
+  body:has(.invoice-print-root) {
+    overflow: hidden;
+  }
+}
+
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  html,
+  body {
+    width: 100%;
+    min-height: 0;
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  nextjs-portal,
+  .skip-to-main,
+  .dashboard-shell > .print-hidden,
+  .dashboard-shell > aside,
+  .dashboard-shell > div > header,
+  .dashboard-shell .skip-to-main,
+  .no-print {
+    display: none !important;
+  }
+
+  .dashboard-shell,
+  .dashboard-shell > div {
+    display: block !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .dashboard-shell main,
+  .invoice-print-root {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .invoice-paper {
+    width: 100% !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .invoice-keep {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .invoice-table {
+    break-inside: auto;
+  }
+
+  .invoice-table thead {
+    display: table-header-group;
+  }
+
+  .invoice-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

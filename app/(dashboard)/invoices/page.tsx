@@ -2,14 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, FileText, Plus } from "lucide-react";
+import { FileText, Plus, Printer } from "lucide-react";
 import { DataTable, DataTableColumn, DataTableAction } from "@/components/shared/data-table";
 import { Button } from "@/components/ui/button";
-import { useInvoices, useDownloadInvoice } from "@/lib/hooks/use-invoices";
+import { useInvoices } from "@/lib/hooks/use-invoices";
 import { useCompanies } from "@/lib/hooks/use-companies";
 import { Invoice } from "@/types/invoice";
 import { Company } from "@/types/company";
-import { useToast } from "@/hooks/use-toast";
 import {
   Select,
   SelectContent,
@@ -24,7 +23,6 @@ import {
  */
 export default function InvoicesPage() {
   const router = useRouter();
-  const { toast } = useToast();
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
   const [companyFilter, setCompanyFilter] = useState<string>("all");
@@ -38,25 +36,6 @@ export default function InvoicesPage() {
 
   // Fetch companies for filter dropdown
   const { data: companiesData } = useCompanies({ active: "true" });
-
-  // Download invoice mutation
-  const downloadMutation = useDownloadInvoice();
-
-  const handleDownload = async (invoice: Invoice, format: "pdf" | "docx" = "pdf") => {
-    try {
-      await downloadMutation.mutateAsync({ id: invoice._id, format });
-      toast({
-        title: "Success",
-        description: `Invoice #${invoice.invoiceNumber} ${format.toUpperCase()} downloaded successfully`,
-      });
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to download invoice",
-        variant: "destructive",
-      });
-    }
-  };
 
   const handleRowClick = (invoice: Invoice) => {
     router.push(`/invoices/${invoice._id}`);
@@ -136,14 +115,9 @@ export default function InvoicesPage() {
       icon: <FileText className="h-4 w-4" />,
     },
     {
-      label: "Download PDF",
-      onClick: handleDownload,
-      icon: <Download className="h-4 w-4" />,
-    },
-    {
-      label: "Download Word",
-      onClick: (invoice) => handleDownload(invoice, "docx"),
-      icon: <FileText className="h-4 w-4" />,
+      label: "Print / Save as PDF",
+      onClick: (invoice) => router.push(`/invoices/${invoice._id}/print`),
+      icon: <Printer className="h-4 w-4" />,
     },
   ];
 

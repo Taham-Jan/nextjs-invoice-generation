@@ -2,14 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, ArrowLeft } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { ArrowLeft, Printer } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { InvoiceForm } from "@/components/invoice/invoice-form";
@@ -18,7 +12,7 @@ import { CreateInvoiceInput, Invoice } from "@/types/invoice";
 
 /**
  * Invoice creation page
- * Allows users to create new invoices with preview and download
+ * Allows users to create invoices and open their print-ready view
  */
 export default function NewInvoicePage() {
   const router = useRouter();
@@ -69,9 +63,6 @@ export default function NewInvoicePage() {
         title: "Invoice created successfully",
         description: `Invoice #${result.invoice.invoiceNumber} has been created.`,
       });
-
-      // Trigger download
-      handleDownload(result.invoice._id);
     } catch (error) {
       console.error("Error creating invoice:", error);
       toast({
@@ -92,56 +83,9 @@ export default function NewInvoicePage() {
       title: "Invoice created successfully",
       description: `Invoice #${invoice.invoiceNumber} has been created.`,
     });
-
-    // Trigger download
-    handleDownload(invoice._id);
   };
 
-  // Handle document download
-  const handleDownload = async (invoiceId: string) => {
-    try {
-      const response = await fetch(`/api/invoices/${invoiceId}/download`);
-
-      if (!response.ok) {
-        throw new Error("Failed to download invoice");
-      }
-
-      // Get the filename from the Content-Disposition header
-      const contentDisposition = response.headers.get("Content-Disposition");
-      const filenameMatch = contentDisposition?.match(/filename="(.+)"/);
-      const filename = filenameMatch ? filenameMatch[1] : "invoice.docx";
-
-      // Create a blob from the response
-      const blob = await response.blob();
-
-      // Create a download link and trigger it
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
-
-      toast({
-        title: "Download started",
-        description: "Your invoice document is being downloaded.",
-      });
-
-      // Redirect to invoices list after a short delay
-      setTimeout(() => {
-        router.push("/invoices");
-      }, 2000);
-    } catch (error) {
-      console.error("Error downloading invoice:", error);
-      toast({
-        title: "Download failed",
-        description: "Failed to download the invoice document.",
-        variant: "destructive",
-      });
-    }
-  };
+  const handlePrint = (invoiceId: string) => router.push(`/invoices/${invoiceId}/print`);
 
   return (
     <div className="container mx-auto py-6 space-y-6">
@@ -149,14 +93,9 @@ export default function NewInvoicePage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Create Invoice</h1>
-          <p className="text-muted-foreground">
-            Generate a new invoice for your customer
-          </p>
+          <p className="text-muted-foreground">Generate a new invoice for your customer</p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => router.push("/invoices")}
-        >
+        <Button variant="outline" onClick={() => router.push("/invoices")}>
           <ArrowLeft className="h-4 w-4 mr-2" />
           Back to Invoices
         </Button>
@@ -170,26 +109,20 @@ export default function NewInvoicePage() {
               Invoice Created Successfully!
             </CardTitle>
             <CardDescription className="text-green-600 dark:text-green-400">
-              Invoice #{createdInvoice.invoiceNumber} has been created and the document is being downloaded.
+              Invoice #{createdInvoice.invoiceNumber} is ready to print or save as PDF.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Button
-              variant="outline"
-              onClick={() => handleDownload(createdInvoice._id)}
-            >
-              <Download className="h-4 w-4 mr-2" />
-              Download Again
+            <Button variant="outline" onClick={() => handlePrint(createdInvoice._id)}>
+              <Printer className="h-4 w-4 mr-2" />
+              Print / Save as PDF
             </Button>
           </CardContent>
         </Card>
       )}
 
       {/* Invoice Form */}
-      <InvoiceForm
-        onSuccess={handleSuccess}
-        onPreview={handlePreview}
-      />
+      <InvoiceForm onSuccess={handleSuccess} onPreview={handlePreview} />
 
       {/* Invoice Preview Dialog */}
       {previewData && (

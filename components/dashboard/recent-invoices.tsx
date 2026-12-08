@@ -3,12 +3,10 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Invoice } from "@/types/invoice";
+import type { Invoice } from "@/types/invoice";
 import { formatDate } from "@/lib/utils";
-import { Download, Eye } from "lucide-react";
+import { Eye, Printer } from "lucide-react";
 import Link from "next/link";
-import { useDownloadInvoice } from "@/lib/hooks/use-invoices";
-import { useToast } from "@/hooks/use-toast";
 import { motion } from "framer-motion";
 import { staggerContainer, staggerItem } from "@/lib/utils/animations";
 
@@ -18,25 +16,6 @@ interface RecentInvoicesProps {
 }
 
 export function RecentInvoices({ invoices, isLoading }: RecentInvoicesProps) {
-  const downloadInvoice = useDownloadInvoice();
-  const { toast } = useToast();
-
-  const handleDownload = async (id: string, invoiceNumber: number) => {
-    try {
-      await downloadInvoice.mutateAsync({ id, format: "pdf" });
-      toast({
-        title: "Success",
-        description: `Invoice #${invoiceNumber} downloaded successfully`,
-      });
-    } catch (error) {
-      toast({
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to download invoice",
-        variant: "destructive",
-      });
-    }
-  };
-
   if (isLoading) {
     return (
       <Card>
@@ -121,13 +100,13 @@ export function RecentInvoices({ invoices, isLoading }: RecentInvoicesProps) {
                     <Eye className="h-4 w-4" />
                   </Link>
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleDownload(invoice._id, invoice.invoiceNumber)}
-                  disabled={downloadInvoice.isPending}
-                >
-                  <Download className="h-4 w-4" />
+                <Button variant="ghost" size="sm" asChild>
+                  <Link
+                    href={`/invoices/${invoice._id}/print`}
+                    aria-label="Print or save invoice as PDF"
+                  >
+                    <Printer className="h-4 w-4" />
+                  </Link>
                 </Button>
               </div>
             </motion.div>
