@@ -106,17 +106,20 @@ async function createInvoice(input: CreateInvoiceInput): Promise<Invoice> {
 /**
  * Download invoice document
  */
-async function downloadInvoice(id: string): Promise<{ blob: Blob; filename: string }> {
-  const response = await fetch(`/api/invoices/${id}/download`);
+async function downloadInvoice(
+  id: string,
+  format: "pdf" | "docx"
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(`/api/invoices/${id}/download?format=${format}`);
 
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new Error(error?.message || "Failed to download invoice");
   }
 
-  const filename = response.headers
-    .get("content-disposition")
-    ?.match(/filename="?([^";]+)"?/i)?.[1] ?? `invoice-${id}.pdf`;
+  const filename =
+    response.headers.get("content-disposition")?.match(/filename="?([^";]+)"?/i)?.[1] ??
+    `invoice-${id}.pdf`;
 
   return { blob: await response.blob(), filename };
 }
@@ -209,8 +212,8 @@ export function useCreateInvoice() {
  */
 export function useDownloadInvoice() {
   return useMutation({
-    mutationFn: async (id: string) => {
-      const { blob, filename } = await downloadInvoice(id);
+    mutationFn: async ({ id, format }: { id: string; format: "pdf" | "docx" }) => {
+      const { blob, filename } = await downloadInvoice(id, format);
 
       // Create a download link and trigger download
       const url = window.URL.createObjectURL(blob);

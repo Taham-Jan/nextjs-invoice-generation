@@ -1,16 +1,16 @@
-'use client';
+"use client";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Invoice } from '@/types/invoice';
-import { formatDate } from '@/lib/utils';
-import { Download, Eye } from 'lucide-react';
-import Link from 'next/link';
-import { useDownloadInvoice } from '@/lib/hooks/use-invoices';
-import { useToast } from '@/hooks/use-toast';
-import { motion } from 'framer-motion';
-import { staggerContainer, staggerItem } from '@/lib/utils/animations';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Invoice } from "@/types/invoice";
+import { formatDate } from "@/lib/utils";
+import { Download, Eye } from "lucide-react";
+import Link from "next/link";
+import { useDownloadInvoice } from "@/lib/hooks/use-invoices";
+import { useToast } from "@/hooks/use-toast";
+import { motion } from "framer-motion";
+import { staggerContainer, staggerItem } from "@/lib/utils/animations";
 
 interface RecentInvoicesProps {
   invoices: Invoice[];
@@ -23,16 +23,16 @@ export function RecentInvoices({ invoices, isLoading }: RecentInvoicesProps) {
 
   const handleDownload = async (id: string, invoiceNumber: number) => {
     try {
-      await downloadInvoice.mutateAsync(id);
+      await downloadInvoice.mutateAsync({ id, format: "pdf" });
       toast({
-        title: 'Success',
+        title: "Success",
         description: `Invoice #${invoiceNumber} downloaded successfully`,
       });
     } catch (error) {
       toast({
-        title: 'Error',
-        description: 'Failed to download invoice',
-        variant: 'destructive',
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to download invoice",
+        variant: "destructive",
       });
     }
   };
@@ -89,7 +89,7 @@ export function RecentInvoices({ invoices, isLoading }: RecentInvoicesProps) {
         <CardDescription>Your latest invoice activity</CardDescription>
       </CardHeader>
       <CardContent>
-        <motion.div 
+        <motion.div
           className="space-y-4"
           variants={staggerContainer}
           initial="hidden"
@@ -103,28 +103,20 @@ export function RecentInvoices({ invoices, isLoading }: RecentInvoicesProps) {
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium">
-                    Invoice #{invoice.invoiceNumber}
-                  </p>
+                  <p className="text-sm font-medium">Invoice #{invoice.invoiceNumber}</p>
                   <Badge variant="outline" className="text-xs">
-                    {typeof invoice.company === 'string'
-                      ? 'Company'
-                      : invoice.companySnapshot?.name || 'Unknown'}
+                    {typeof invoice.company === "string"
+                      ? "Company"
+                      : invoice.companySnapshot?.name || "Unknown"}
                   </Badge>
                 </div>
                 <div className="flex items-center gap-4 text-xs text-muted-foreground">
                   <span>{formatDate(invoice.invoiceDate)}</span>
-                  <span className="font-medium">
-                    ${invoice.grandTotal.toFixed(2)}
-                  </span>
+                  <span className="font-medium">${invoice.grandTotal.toFixed(2)}</span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  asChild
-                >
+                <Button variant="ghost" size="sm" asChild>
                   <Link href={`/invoices/${invoice._id}`}>
                     <Eye className="h-4 w-4" />
                   </Link>

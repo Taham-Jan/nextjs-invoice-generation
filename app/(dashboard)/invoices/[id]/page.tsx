@@ -25,19 +25,19 @@ export default function InvoiceDetailPage() {
   // Download invoice mutation
   const downloadMutation = useDownloadInvoice();
 
-  const handleDownload = async () => {
+  const handleDownload = async (format: "pdf" | "docx") => {
     if (!invoice) return;
 
     try {
-      await downloadMutation.mutateAsync(invoice._id);
+      await downloadMutation.mutateAsync({ id: invoice._id, format });
       toast({
         title: "Success",
-        description: `Invoice #${invoice.invoiceNumber} downloaded successfully`,
+        description: `Invoice #${invoice.invoiceNumber} ${format.toUpperCase()} downloaded successfully`,
       });
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to download invoice",
+        description: error instanceof Error ? error.message : "Failed to download invoice",
         variant: "destructive",
       });
     }
@@ -70,8 +70,8 @@ export default function InvoiceDetailPage() {
         </Button>
         <Card>
           <CardHeader>
-            <Skeleton className="h-8 w-[200px]" />
-            <Skeleton className="h-4 w-[300px]" />
+            <Skeleton className="h-8 w-50" />
+            <Skeleton className="h-4 w-75" />
           </CardHeader>
           <CardContent className="space-y-4">
             <Skeleton className="h-20 w-full" />
@@ -108,13 +108,20 @@ export default function InvoiceDetailPage() {
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back to Invoices
         </Button>
-        <Button
-          onClick={handleDownload}
-          disabled={downloadMutation.isPending}
-        >
-          <Download className="mr-2 h-4 w-4" />
-          {downloadMutation.isPending ? "Downloading..." : "Download Invoice"}
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => handleDownload("pdf")} disabled={downloadMutation.isPending}>
+            <Download className="mr-2 h-4 w-4" />
+            {downloadMutation.isPending ? "Preparing..." : "Download PDF"}
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => handleDownload("docx")}
+            disabled={downloadMutation.isPending}
+            aria-label="Download Word document"
+          >
+            <FileText className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
 
       {/* Invoice Details Card */}
@@ -122,11 +129,10 @@ export default function InvoiceDetailPage() {
         <CardHeader>
           <div className="flex items-start justify-between">
             <div>
-              <CardTitle className="text-2xl">
-                Invoice #{invoice.invoiceNumber}
-              </CardTitle>
+              <CardTitle className="text-2xl">Invoice #{invoice.invoiceNumber}</CardTitle>
               <p className="text-sm text-muted-foreground mt-1">
-                Created on {createdDate.toLocaleDateString("en-GB", {
+                Created on{" "}
+                {createdDate.toLocaleDateString("en-GB", {
                   day: "2-digit",
                   month: "long",
                   year: "numeric",
@@ -154,13 +160,9 @@ export default function InvoiceDetailPage() {
             <div>
               <h3 className="font-semibold mb-2">Bill To</h3>
               <div className="space-y-1 text-muted-foreground">
-                <p className="font-medium text-foreground">
-                  {invoice.companySnapshot.name}
-                </p>
+                <p className="font-medium text-foreground">{invoice.companySnapshot.name}</p>
                 <p className="text-sm">{invoice.companySnapshot.address}</p>
-                <p className="text-sm">
-                  STR No: {invoice.companySnapshot.salesTaxRegistrationNo}
-                </p>
+                <p className="text-sm">STR No: {invoice.companySnapshot.salesTaxRegistrationNo}</p>
                 <p className="text-sm">NTN: {invoice.companySnapshot.ntn}</p>
               </div>
             </div>
@@ -193,26 +195,30 @@ export default function InvoiceDetailPage() {
                         <td className="p-3 text-sm">{item.description}</td>
                         <td className="p-3 text-right text-sm">{item.quantity}</td>
                         <td className="p-3 text-right text-sm">
-                          Rs. {item.rate.toLocaleString("en-PK", {
+                          Rs.{" "}
+                          {item.rate.toLocaleString("en-PK", {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
                           })}
                         </td>
                         <td className="p-3 text-right text-sm">{item.gstPercent}%</td>
                         <td className="p-3 text-right text-sm">
-                          Rs. {item.valueExcludingTax.toLocaleString("en-PK", {
+                          Rs.{" "}
+                          {item.valueExcludingTax.toLocaleString("en-PK", {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
                           })}
                         </td>
                         <td className="p-3 text-right text-sm">
-                          Rs. {item.salesTax.toLocaleString("en-PK", {
+                          Rs.{" "}
+                          {item.salesTax.toLocaleString("en-PK", {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
                           })}
                         </td>
                         <td className="p-3 text-right text-sm font-medium">
-                          Rs. {item.valueIncludingTax.toLocaleString("en-PK", {
+                          Rs.{" "}
+                          {item.valueIncludingTax.toLocaleString("en-PK", {
                             minimumFractionDigits: 2,
                             maximumFractionDigits: 2,
                           })}
@@ -233,7 +239,8 @@ export default function InvoiceDetailPage() {
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Subtotal:</span>
                 <span className="font-medium">
-                  Rs. {invoice.subtotal.toLocaleString("en-PK", {
+                  Rs.{" "}
+                  {invoice.subtotal.toLocaleString("en-PK", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}
@@ -242,7 +249,8 @@ export default function InvoiceDetailPage() {
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Total Sales Tax:</span>
                 <span className="font-medium">
-                  Rs. {invoice.totalSalesTax.toLocaleString("en-PK", {
+                  Rs.{" "}
+                  {invoice.totalSalesTax.toLocaleString("en-PK", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}
@@ -252,7 +260,8 @@ export default function InvoiceDetailPage() {
               <div className="flex justify-between text-lg font-bold">
                 <span>Grand Total:</span>
                 <span>
-                  Rs. {invoice.grandTotal.toLocaleString("en-PK", {
+                  Rs.{" "}
+                  {invoice.grandTotal.toLocaleString("en-PK", {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
                   })}

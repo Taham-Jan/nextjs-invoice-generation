@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import connectDB from "@/lib/db/connection";
 import { findInvoiceById } from "@/lib/db/repositories/invoice-repository";
-import { generateInvoicePdf } from "@/lib/services/document-service";
+import { generateInvoiceDocx } from "@/lib/services/document-service";
+import { convertInvoiceDocxToPdf } from "@/lib/services/pdf-conversion-service";
+
+export const runtime = "nodejs";
+export const maxDuration = 120;
 
 /**
  * GET /api/invoices/[id]/download
@@ -21,7 +25,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       );
     }
 
-    const pdf = await generateInvoicePdf({
+    const docx = await generateInvoiceDocx({
       invoiceNumber: invoice.invoiceNumber,
       invoiceDate: invoice.invoiceDate,
       companySnapshot: invoice.companySnapshot,
@@ -32,21 +36,35 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       grandTotalInWords: invoice.grandTotalInWords,
     });
 
-    const filename = `Invoice_${invoice.invoiceNumber}.pdf`;
+    const format = _request.nextUrl.searchParams.get("format") ?? "pdf";
+    if (format !== "pdf" && format !== "docx") {
+      return NextResponse.json({ error: "Format must be pdf or docx" }, { status: 400 });
+    }
 
-    return new NextResponse(new Uint8Array(pdf), {
+    const baseFilename = `Invoice_${invoice.invoiceNumber}`;
+    const file =
+      format === "docx" ? docx : await convertInvoiceDocxToPdf(docx, `${baseFilename}.docx`);
+    const filename = `${baseFilename}.${format}`;
+
+    return new NextResponse(new Uint8Array(file), {
       status: 200,
       headers: {
-        "Content-Type": "application/pdf",
+        "Content-Type":
+          format === "pdf"
+            ? "application/pdf"
+            : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "Content-Disposition": `attachment; filename="${filename}"`,
-        "Content-Length": pdf.length.toString(),
+        "Content-Length": file.length.toString(),
       },
     });
   } catch (error) {
     console.error("Error downloading invoice:", error);
     return NextResponse.json(
-      { error: "Internal server error", message: "Failed to download invoice" },
-      { status: 500 }
+      {
+        error: "Document generation failed",
+        message: error instanceof Error ? error.message : "Failed to generate invoice document",
+      },
+      { status: error instanceof Error && error.message.includes("not configured") ? 503 : 500 }
     );
   }
 }

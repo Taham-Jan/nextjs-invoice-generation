@@ -42,17 +42,17 @@ export default function InvoicesPage() {
   // Download invoice mutation
   const downloadMutation = useDownloadInvoice();
 
-  const handleDownload = async (invoice: Invoice) => {
+  const handleDownload = async (invoice: Invoice, format: "pdf" | "docx" = "pdf") => {
     try {
-      await downloadMutation.mutateAsync(invoice._id);
+      await downloadMutation.mutateAsync({ id: invoice._id, format });
       toast({
         title: "Success",
-        description: `Invoice #${invoice.invoiceNumber} downloaded successfully`,
+        description: `Invoice #${invoice.invoiceNumber} ${format.toUpperCase()} downloaded successfully`,
       });
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to download invoice",
+        description: error instanceof Error ? error.message : "Failed to download invoice",
         variant: "destructive",
       });
     }
@@ -68,9 +68,7 @@ export default function InvoicesPage() {
       key: "invoiceNumber",
       header: "Invoice #",
       sortable: true,
-      cell: (invoice) => (
-        <div className="font-medium">#{invoice.invoiceNumber}</div>
-      ),
+      cell: (invoice) => <div className="font-medium">#{invoice.invoiceNumber}</div>,
     },
     {
       key: "invoiceDate",
@@ -89,11 +87,7 @@ export default function InvoicesPage() {
       key: "companySnapshot",
       header: "Company",
       sortable: true,
-      cell: (invoice) => (
-        <div className="max-w-[200px] truncate">
-          {invoice.companySnapshot.name}
-        </div>
-      ),
+      cell: (invoice) => <div className="max-w-50 truncate">{invoice.companySnapshot.name}</div>,
     },
     {
       key: "grandTotal",
@@ -102,7 +96,8 @@ export default function InvoicesPage() {
       className: "text-right",
       cell: (invoice) => (
         <div className="font-medium">
-          Rs. {invoice.grandTotal.toLocaleString("en-PK", {
+          Rs.{" "}
+          {invoice.grandTotal.toLocaleString("en-PK", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}
@@ -141,9 +136,14 @@ export default function InvoicesPage() {
       icon: <FileText className="h-4 w-4" />,
     },
     {
-      label: "Download",
+      label: "Download PDF",
       onClick: handleDownload,
       icon: <Download className="h-4 w-4" />,
+    },
+    {
+      label: "Download Word",
+      onClick: (invoice) => handleDownload(invoice, "docx"),
+      icon: <FileText className="h-4 w-4" />,
     },
   ];
 
@@ -152,9 +152,7 @@ export default function InvoicesPage() {
       <div className="space-y-6">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Invoices</h2>
-          <p className="text-muted-foreground">
-            Manage and view all your invoices
-          </p>
+          <p className="text-muted-foreground">Manage and view all your invoices</p>
         </div>
         <div className="rounded-lg border border-destructive bg-destructive/10 p-8 text-center">
           <p className="text-destructive">Failed to load invoices. Please try again.</p>
@@ -169,9 +167,7 @@ export default function InvoicesPage() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Invoices</h2>
-          <p className="text-muted-foreground">
-            Manage and view all your invoices
-          </p>
+          <p className="text-muted-foreground">Manage and view all your invoices</p>
         </div>
         <Button onClick={() => router.push("/invoices/new")}>
           <Plus className="mr-2 h-4 w-4" />
@@ -181,7 +177,7 @@ export default function InvoicesPage() {
 
       {/* Filters */}
       <div className="flex items-center gap-4">
-        <div className="w-[250px]">
+        <div className="w-62.5">
           <Select
             value={companyFilter}
             onValueChange={(value) => {
