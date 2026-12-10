@@ -16,36 +16,36 @@ export const roundToDecimals = (value: number, decimals: number = 2): number => 
   return Math.round(value * multiplier) / multiplier;
 };
 
-export const convertAmountToWords = (amount: number): string => {
+export const convertAmountToWords = (amount: number, currencyUnit = "Rupees", subUnit = "Paisa"): string => {
   if (typeof amount !== "number" || isNaN(amount) || !isFinite(amount)) {
-    return "Zero Rupees";
+    return `Zero ${currencyUnit}`;
   }
 
   if (amount < 0) {
-    return "Negative " + convertAmountToWords(Math.abs(amount));
+    return "Negative " + convertAmountToWords(Math.abs(amount), currencyUnit, subUnit);
   }
 
   if (amount === 0) {
-    return "Zero Rupees";
+    return `Zero ${currencyUnit}`;
   }
 
-  const rupees = Math.floor(amount);
-  const paisa = Math.round((amount - rupees) * 100);
+  const whole = Math.floor(amount);
+  const fraction = Math.round((amount - whole) * 100);
 
   let result = "";
 
-  if (rupees > 0) {
-    const rupeesInWords = toWords(rupees);
-    result = rupeesInWords.charAt(0).toUpperCase() + rupeesInWords.slice(1) + " Rupees";
+  if (whole > 0) {
+    const wholeInWords = toWords(whole);
+    result = wholeInWords.charAt(0).toUpperCase() + wholeInWords.slice(1) + ` ${currencyUnit}`;
   }
 
-  if (paisa > 0) {
-    const paisaInWords = toWords(paisa);
+  if (fraction > 0) {
+    const fractionInWords = toWords(fraction);
     result +=
       (result ? " and " : "") +
-      paisaInWords.charAt(0).toUpperCase() +
-      paisaInWords.slice(1) +
-      " Paisa";
+      fractionInWords.charAt(0).toUpperCase() +
+      fractionInWords.slice(1) +
+      ` ${subUnit}`;
   }
 
   return result;

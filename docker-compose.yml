@@ -1,0 +1,52 @@
+# Local development dependencies for Invoice Studio.
+#
+#   docker compose up -d
+#
+# Both services bind to 127.0.0.1 only. For production, run Redis 7 on a
+# private network interface with authentication/TLS and never expose it
+# publicly. MongoDB remains the source of truth; Redis only stores rate
+# limits, session caches, versioned config caches, locks, and idempotency keys.
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: invoice-mongo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017"
+    environment:
+      MONGO_INITDB_DATABASE: invoice_generator
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    container_name: invoice-redis
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "256mb"
+      - --maxmemory-policy
+      - "allkeys-lru"
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  mongo-data:
+  redis-data:

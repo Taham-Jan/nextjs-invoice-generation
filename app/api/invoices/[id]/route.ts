@@ -1,21 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
+import { createApiHandler } from "@/lib/api/guard";
+import { successResponse } from "@/lib/api/route-handler";
 import { findInvoiceById } from "@/lib/db/repositories/invoice-repository";
-import connectDB from "@/lib/db/connection";
-import { handleError, successResponse } from "@/lib/api/route-handler";
+import { requireTenantId } from "@/lib/auth/context";
 import { NotFoundError } from "@/lib/errors/api-errors";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await connectDB();
-    const { id } = await params;
-    const invoice = await findInvoiceById(id);
-
-    if (!invoice) {
-      throw new NotFoundError("Invoice", id);
-    }
-
+export const GET = createApiHandler({
+  permission: "invoice:read",
+  tenantRequired: true,
+  rateLimit: "read",
+  handler: async ({ principal, params }) => {
+    const tenantId = requireTenantId(principal);
+    const invoice = await findInvoiceById(tenantId, params.id);
+    if (!invoice) throw new NotFoundError("Invoice", params.id);
     return successResponse({ invoice });
-  } catch (error) {
-    return handleError(error);
-  }
-}
+  },
+});

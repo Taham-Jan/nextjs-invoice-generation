@@ -1,8 +1,7 @@
-import mongoose, { Schema, Document, Types } from "mongoose";
+import mongoose, { Schema, type Document, type Types } from "mongoose";
 
-/**
- * Line item interface
- */
+export type InvoiceStatus = "issued" | "void";
+
 export interface ILineItem {
   srNo: number;
   productId: Types.ObjectId;
@@ -15,146 +14,110 @@ export interface ILineItem {
   gstPercent: number;
 }
 
-/**
- * Company snapshot interface for historical data
- */
-export interface ICompanySnapshot {
+export interface ICustomerSnapshot {
   name: string;
   address: string;
   salesTaxRegistrationNo: string;
   ntn: string;
+  email?: string;
+  phone?: string;
 }
 
-/**
- * Invoice interface for TypeScript
- */
 export interface IInvoice extends Document {
   _id: Types.ObjectId;
+  tenantId: Types.ObjectId;
   invoiceNumber: number;
+  numberPeriod: string;
+  formattedNumber: string;
   invoiceDate: Date;
-  company: Types.ObjectId;
-  companySnapshot: ICompanySnapshot;
+  dueDate?: Date | null;
+  customer: Types.ObjectId;
+  customerSnapshot: ICustomerSnapshot;
   lineItems: ILineItem[];
   subtotal: number;
   totalSalesTax: number;
   grandTotal: number;
   grandTotalInWords: string;
-  generatedFilePath?: string;
+  status: InvoiceStatus;
+  reference?: string;
+  notes?: string;
+  terms?: string;
+  customFields: Record<string, unknown>;
+  publicToken?: string | null;
+  templateSnapshot?: Record<string, unknown> | null;
+  formSnapshot?: Record<string, unknown> | null;
+  settingsSnapshot?: Record<string, unknown> | null;
+  voidedAt?: Date | null;
+  voidReason?: string;
+  createdBy?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-/**
- * Invoice schema with line items, company snapshot, and indexes
- */
 const InvoiceSchema = new Schema<IInvoice>(
   {
-    invoiceNumber: {
-      type: Number,
-      required: [true, "Invoice number is required"],
-    },
-    invoiceDate: {
-      type: Date,
-      required: [true, "Invoice date is required"],
-    },
-    company: {
-      type: Schema.Types.ObjectId,
-      ref: "Company",
-      required: [true, "Company is required"],
-    },
-    companySnapshot: {
-      name: {
-        type: String,
-        required: [true, "Company name is required in snapshot"],
-      },
-      address: {
-        type: String,
-        required: [true, "Company address is required in snapshot"],
-      },
-      salesTaxRegistrationNo: {
-        type: String,
-        required: [true, "Sales tax registration number is required in snapshot"],
-      },
-      ntn: {
-        type: String,
-        required: [true, "NTN is required in snapshot"],
-      },
+    tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", required: true, index: true },
+    invoiceNumber: { type: Number, required: true },
+    numberPeriod: { type: String, required: true, default: "all", maxlength: 20 },
+    formattedNumber: { type: String, required: true, trim: true },
+    invoiceDate: { type: Date, required: true },
+    dueDate: { type: Date, default: null },
+    customer: { type: Schema.Types.ObjectId, ref: "Customer", required: true, index: true },
+    customerSnapshot: {
+      name: { type: String, required: true },
+      address: { type: String, required: true },
+      salesTaxRegistrationNo: { type: String, default: "" },
+      ntn: { type: String, default: "" },
+      email: { type: String },
+      phone: { type: String },
     },
     lineItems: [
       {
-        srNo: {
-          type: Number,
-          required: [true, "Serial number is required"],
-        },
-        productId: {
-          type: Schema.Types.ObjectId,
-          ref: "Product",
-          required: [true, "Product ID is required"],
-        },
-        description: {
-          type: String,
-          required: [true, "Description is required"],
-        },
-        quantity: {
-          type: Number,
-          required: [true, "Quantity is required"],
-          min: [1, "Quantity must be at least 1"],
-        },
-        rate: {
-          type: Number,
-          required: [true, "Rate is required"],
-          min: [0, "Rate cannot be negative"],
-        },
-        valueExcludingTax: {
-          type: Number,
-          required: [true, "Value excluding tax is required"],
-        },
-        salesTax: {
-          type: Number,
-          required: [true, "Sales tax is required"],
-        },
-        valueIncludingTax: {
-          type: Number,
-          required: [true, "Value including tax is required"],
-        },
-        gstPercent: {
-          type: Number,
-          required: [true, "GST percent is required"],
-        },
+        srNo: { type: Number, required: true },
+        productId: { type: Schema.Types.ObjectId, ref: "Product", required: true },
+        description: { type: String, required: true, maxlength: 1000 },
+        quantity: { type: Number, required: true, min: 1 },
+        rate: { type: Number, required: true, min: 0 },
+        valueExcludingTax: { type: Number, required: true },
+        salesTax: { type: Number, required: true },
+        valueIncludingTax: { type: Number, required: true },
+        gstPercent: { type: Number, required: true },
       },
     ],
-    subtotal: {
-      type: Number,
-      required: [true, "Subtotal is required"],
-    },
-    totalSalesTax: {
-      type: Number,
-      required: [true, "Total sales tax is required"],
-    },
-    grandTotal: {
-      type: Number,
-      required: [true, "Grand total is required"],
-    },
-    grandTotalInWords: {
+    subtotal: { type: Number, required: true },
+    totalSalesTax: { type: Number, required: true },
+    grandTotal: { type: Number, required: true },
+    grandTotalInWords: { type: String, required: true },
+    status: {
       type: String,
-      required: [true, "Grand total in words is required"],
+      enum: ["issued", "void"],
+      default: "issued",
+      index: true,
     },
-    generatedFilePath: {
-      type: String,
-    },
+    reference: { type: String, maxlength: 100 },
+    notes: { type: String, maxlength: 2000 },
+    terms: { type: String, maxlength: 2000 },
+    customFields: { type: Schema.Types.Mixed, default: {} },
+    publicToken: { type: String, default: null },
+    templateSnapshot: { type: Schema.Types.Mixed, default: null },
+    formSnapshot: { type: Schema.Types.Mixed, default: null },
+    settingsSnapshot: { type: Schema.Types.Mixed, default: null },
+    voidedAt: { type: Date, default: null },
+    voidReason: { type: String, maxlength: 500 },
+    createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },
-  {
-    timestamps: true,
-  }
+  { timestamps: true }
 );
 
-// Indexes for efficient querying
-InvoiceSchema.index({ invoiceNumber: 1 }, { unique: true });
-InvoiceSchema.index({ invoiceDate: -1 });
-InvoiceSchema.index({ company: 1 });
-InvoiceSchema.index({ createdAt: -1 });
+InvoiceSchema.index(
+  { tenantId: 1, numberPeriod: 1, invoiceNumber: 1 },
+  { unique: true }
+);
+InvoiceSchema.index({ tenantId: 1, invoiceDate: -1, invoiceNumber: -1 });
+InvoiceSchema.index({ tenantId: 1, customer: 1 });
+InvoiceSchema.index({ publicToken: 1 }, { sparse: true });
+InvoiceSchema.index({ tenantId: 1, createdAt: -1 });
 
-// Prevent model recompilation in development (Next.js hot reload)
 const Invoice = mongoose.models.Invoice || mongoose.model<IInvoice>("Invoice", InvoiceSchema);
 
 export default Invoice;

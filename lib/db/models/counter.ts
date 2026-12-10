@@ -1,30 +1,27 @@
-import mongoose, { Schema } from 'mongoose';
+import mongoose, { Schema, type Document, type Types } from "mongoose";
 
-/**
- * Counter interface for TypeScript
- * Note: _id is string instead of ObjectId for this collection
- */
-export interface ICounter {
-  _id: string;
-  sequence_value: number;
+export interface ICounter extends Document {
+  _id: Types.ObjectId;
+  tenantId: Types.ObjectId;
+  key: string;
+  period: string;
+  sequence: number;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-/**
- * Counter schema for auto-incrementing invoice numbers
- */
-const CounterSchema = new Schema<ICounter>({
-  _id: { 
-    type: String, 
-    required: true 
+const CounterSchema = new Schema<ICounter>(
+  {
+    tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", required: true, index: true },
+    key: { type: String, required: true, maxlength: 60 },
+    period: { type: String, required: true, maxlength: 20, default: "all" },
+    sequence: { type: Number, required: true, default: 0, min: 0 },
   },
-  sequence_value: { 
-    type: Number, 
-    required: true, 
-    default: 0 
-  }
-}, { _id: false });
+  { timestamps: true }
+);
 
-// Prevent model recompilation in development (Next.js hot reload)
-const Counter = mongoose.models.Counter || mongoose.model<ICounter>('Counter', CounterSchema);
+CounterSchema.index({ tenantId: 1, key: 1, period: 1 }, { unique: true });
+
+const Counter = mongoose.models.Counter || mongoose.model<ICounter>("Counter", CounterSchema);
 
 export default Counter;

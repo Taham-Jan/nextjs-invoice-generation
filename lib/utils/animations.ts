@@ -3,7 +3,7 @@
  * Respects user's prefers-reduced-motion preference
  */
 
-import { Variants } from "framer-motion";
+import { type Variants } from "framer-motion";
 
 /**
  * Check if user prefers reduced motion
@@ -16,7 +16,7 @@ export const prefersReducedMotion = (): boolean => {
 /**
  * Get animation config based on user preference
  */
-export const getAnimationConfig = (config: any) => {
+export const getAnimationConfig = (config: Record<string, unknown>) => {
   return prefersReducedMotion() ? { duration: 0 } : config;
 };
 

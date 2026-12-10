@@ -1,72 +1,91 @@
-import Product, { IProduct, IPriceHistory } from "../models/product";
-import { BaseRepository } from "@/lib/api/base-repository";
+import Product, { type IProduct } from "@/lib/db/models/product";
 import { Types } from "mongoose";
+import type { ListOptions, Paginated } from "./customer-repository";
 
-class ProductRepository extends BaseRepository<IProduct> {
-  constructor() {
-    super(Product);
-  }
-
-  async findByName(name: string): Promise<IProduct | null> {
-    return this.findOne({ name } as any);
-  }
-
-  async createProduct(data: {
-    name: string;
-    description?: string;
-    rate: number;
-    gstPercent?: number;
-  }): Promise<IProduct> {
-    const priceHistory: IPriceHistory[] = [
-      {
-        rate: data.rate,
-        effectiveDate: new Date(),
-      },
-    ];
-
-    return this.create({ ...data, priceHistory } as any);
-  }
-
-  async updateProduct(
-    id: string | Types.ObjectId,
-    data: Partial<{
-      name: string;
-      description: string;
-      rate: number;
-      gstPercent: number;
-      isActive: boolean;
-    }>
-  ): Promise<IProduct | null> {
-    if (!Types.ObjectId.isValid(id)) return null;
-
-    const updateData: any = { ...data };
-    if (data.rate !== undefined) {
-      const product = await Product.findById(id).exec();
-      if (product && product.rate !== data.rate) {
-        updateData.$push = {
-          priceHistory: {
-            rate: data.rate,
-            effectiveDate: new Date(),
-          },
-        };
-      }
-    }
-
-    return Product.findByIdAndUpdate(id, updateData, {
-      new: true,
-      runValidators: true,
-    })
-      .lean()
-      .exec() as Promise<IProduct | null>;
-  }
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export const productRepository = new ProductRepository();
+export async function findAllProducts(
+  tenantId: string,
+  options: ListOptions = {}
+): Promise<Paginated<IProduct>> {
+  const page = Math.max(1, options.page ?? 1);
+  const limit = Math.min(200, Math.max(1, options.limit ?? 50));
+  const filter: Record<string, unknown> = { tenantId };
+  if (options.activeOnly) filter.isActive = true;
+  if (options.search) {
+    filter.$or = [
+      { name: { $regex: escapeRegex(options.search), $options: "i" } },
+      { description: { $regex: escapeRegex(options.search), $options: "i" } },
+    ];
+  }
 
-export const findAllProducts = (activeOnly?: boolean) => productRepository.findAll(activeOnly);
-export const findProductById = (id: string) => productRepository.findById(id);
-export const findProductByName = (name: string) => productRepository.findByName(name);
-export const createProduct = (data: any) => productRepository.createProduct(data);
-export const updateProduct = (id: string, data: any) => productRepository.updateProduct(id, data);
-export const deleteProduct = (id: string) => productRepository.softDelete(id);
-export const hardDeleteProduct = (id: string) => productRepository.hardDelete(id);
+  const [data, total] = await Promise.all([
+    Product.find(filter).sort({ name: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+    Product.countDocuments(filter),
+  ]);
+
+  return { data, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) };
+}
+
+export async function findProductById(
+  tenantId: string,
+  id: string
+): Promise<IProduct | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+  return Product.findOne({ _id: id, tenantId }).lean();
+}
+
+export async function createProduct(
+  tenantId: string,
+  data: Partial<IProduct>
+): Promise<IProduct> {
+  const document = await Product.create({
+    ...data,
+    tenantId,
+    priceHistory: [{ rate: data.rate ?? 0, effectiveDate: new Date() }],
+  });
+  return document.toObject();
+}
+
+export async function updateProduct(
+  tenantId: string,
+  id: string,
+  data: Partial<IProduct>
+): Promise<IProduct | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+
+  const update: Record<string, unknown> = { ...data };
+  if (typeof data.rate === "number") {
+    const existing = await Product.findOne({ _id: id, tenantId }).select("rate").lean();
+    if (existing && existing.rate !== data.rate) {
+      update.$push = { priceHistory: { rate: data.rate, effectiveDate: new Date() } };
+    }
+  }
+
+  return Product.findOneAndUpdate({ _id: id, tenantId }, update, {
+    returnDocument: "after",
+    runValidators: true,
+  }).lean();
+}
+
+export async function deactivateProduct(
+  tenantId: string,
+  id: string
+): Promise<IProduct | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+  return Product.findOneAndUpdate(
+    { _id: id, tenantId },
+    { $set: { isActive: false } },
+    { returnDocument: "after" }
+  ).lean();
+}
+
+export async function findProductsByIds(
+  tenantId: string,
+  ids: string[]
+): Promise<IProduct[]> {
+  const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+  return Product.find({ _id: { $in: valid }, tenantId }).lean();
+}

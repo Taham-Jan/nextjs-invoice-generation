@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileText, Plus, Printer } from "lucide-react";
-import { DataTable, DataTableColumn, DataTableAction } from "@/components/shared/data-table";
+import { FileText, Plus, Search } from "lucide-react";
+import { PageHeader } from "@/components/shared/page-header";
+import { DataTable, type Column } from "@/components/shared/data-table";
+import { Pagination } from "@/components/shared/pagination";
+import { EmptyState } from "@/components/shared/empty-state";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { useInvoices } from "@/lib/hooks/use-invoices";
-import { useCompanies } from "@/lib/hooks/use-companies";
-import { Invoice } from "@/types/invoice";
-import { Company } from "@/types/company";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -16,198 +19,220 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useSession } from "@/components/providers/session-provider";
+import { useFormat } from "@/lib/hooks/use-format";
+import apiClient from "@/lib/api/client";
+import type { CustomerDto, InvoiceDto, Pagination as PaginationType } from "@/lib/types";
 
-/**
- * Invoice list page component
- * Displays all invoices in a data table with pagination, filtering, and sorting
- */
 export default function InvoicesPage() {
+  const { can } = useSession();
+  const { moneyWithSymbol, date } = useFormat();
   const router = useRouter();
-  const [page, setPage] = useState(1);
-  const [limit] = useState(10);
-  const [companyFilter, setCompanyFilter] = useState<string>("all");
 
-  // Fetch invoices with pagination and filtering
-  const { data, isLoading, error } = useInvoices({
-    page,
-    limit,
-    companyId: companyFilter === "all" ? undefined : companyFilter,
+  const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
+  const [status, setStatus] = useState("all");
+  const [customerId, setCustomerId] = useState("all");
+  const [page, setPage] = useState(1);
+
+  const query = useQuery({
+    queryKey: ["invoices", { deferredSearch, status, customerId, page }],
+    queryFn: () =>
+      apiClient.get<{ invoices: InvoiceDto[]; pagination: PaginationType }>("/invoices", {
+        search: deferredSearch || undefined,
+        status: status === "all" ? undefined : status,
+        customerId: customerId === "all" ? undefined : customerId,
+        page,
+        limit: 10,
+      }),
   });
 
-  // Fetch companies for filter dropdown
-  const { data: companiesData } = useCompanies({ active: "true" });
+  const customersQuery = useQuery({
+    queryKey: ["customers", "filter"],
+    queryFn: () =>
+      apiClient
+        .get<{ customers: CustomerDto[] }>("/customers", { active: "true", limit: 100 })
+        .then((result) => result.customers),
+  });
 
-  const handleRowClick = (invoice: Invoice) => {
-    router.push(`/invoices/${invoice._id}`);
-  };
-
-  // Define table columns
-  const columns: DataTableColumn<Invoice>[] = [
-    {
-      key: "invoiceNumber",
-      header: "Invoice #",
-      sortable: true,
-      cell: (invoice) => <div className="font-medium">#{invoice.invoiceNumber}</div>,
-    },
-    {
-      key: "invoiceDate",
-      header: "Date",
-      sortable: true,
-      cell: (invoice) => {
-        const date = new Date(invoice.invoiceDate);
-        return date.toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-        });
+  const columns: Column<InvoiceDto>[] = useMemo(
+    () => [
+      {
+        key: "number",
+        header: "Invoice",
+        render: (invoice) => (
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="font-medium mono-numeric">{invoice.formattedNumber}</p>
+              <p className="text-xs text-muted-foreground">{date(invoice.invoiceDate)}</p>
+            </div>
+          </div>
+        ),
       },
-    },
-    {
-      key: "companySnapshot",
-      header: "Company",
-      sortable: true,
-      cell: (invoice) => <div className="max-w-50 truncate">{invoice.companySnapshot.name}</div>,
-    },
-    {
-      key: "grandTotal",
-      header: "Total Amount",
-      sortable: true,
-      className: "text-right",
-      cell: (invoice) => (
-        <div className="font-medium">
-          Rs.{" "}
-          {invoice.grandTotal.toLocaleString("en-PK", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
-        </div>
-      ),
-    },
-    {
-      key: "lineItems",
-      header: "Items",
-      cell: (invoice) => (
-        <div className="text-muted-foreground">
-          {invoice.lineItems.length} item{invoice.lineItems.length !== 1 ? "s" : ""}
-        </div>
-      ),
-    },
-    {
-      key: "createdAt",
-      header: "Created",
-      sortable: true,
-      cell: (invoice) => {
-        const date = new Date(invoice.createdAt);
-        return date.toLocaleDateString("en-GB", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        });
+      {
+        key: "customer",
+        header: "Customer",
+        render: (invoice) => (
+          <span className="block max-w-48 truncate text-muted-foreground">
+            {invoice.customerSnapshot.name}
+          </span>
+        ),
       },
-    },
-  ];
+      {
+        key: "items",
+        header: "Items",
+        align: "right",
+        render: (invoice) => (
+          <span className="text-muted-foreground">{invoice.lineItems.length}</span>
+        ),
+      },
+      {
+        key: "total",
+        header: "Total",
+        align: "right",
+        render: (invoice) => (
+          <span className="font-medium mono-numeric">{moneyWithSymbol(invoice.grandTotal)}</span>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        align: "right",
+        render: (invoice) => <StatusBadge status={invoice.status} />,
+      },
+    ],
+    [date, moneyWithSymbol]
+  );
 
-  // Define row actions
-  const actions: DataTableAction<Invoice>[] = [
-    {
-      label: "View Details",
-      onClick: (invoice) => router.push(`/invoices/${invoice._id}`),
-      icon: <FileText className="h-4 w-4" />,
-    },
-    {
-      label: "Print / Save as PDF",
-      onClick: (invoice) => router.push(`/invoices/${invoice._id}/print`),
-      icon: <Printer className="h-4 w-4" />,
-    },
-  ];
-
-  if (error) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">Invoices</h2>
-          <p className="text-muted-foreground">Manage and view all your invoices</p>
-        </div>
-        <div className="rounded-lg border border-destructive bg-destructive/10 p-8 text-center">
-          <p className="text-destructive">Failed to load invoices. Please try again.</p>
-        </div>
-      </div>
-    );
-  }
+  const hasFilters = Boolean(search) || status !== "all" || customerId !== "all";
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">Invoices</h2>
-          <p className="text-muted-foreground">Manage and view all your invoices</p>
-        </div>
-        <Button onClick={() => router.push("/invoices/new")}>
-          <Plus className="mr-2 h-4 w-4" />
-          Create Invoice
-        </Button>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Revenue"
+        title="Invoices"
+        description="Issue, review, and void invoices. Totals are always recalculated on the server."
+        actions={
+          can("invoice:create") ? (
+            <Button asChild>
+              <Link href="/invoices/new">
+                <Plus className="mr-2 h-4 w-4" />
+                New invoice
+              </Link>
+            </Button>
+          ) : null
+        }
+      />
 
-      {/* Filters */}
-      <div className="flex items-center gap-4">
-        <div className="w-62.5">
-          <Select
-            value={companyFilter}
-            onValueChange={(value) => {
-              setCompanyFilter(value);
-              setPage(1); // Reset to first page when filter changes
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative flex-1 lg:max-w-xs">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <Input
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
             }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Filter by company" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Companies</SelectItem>
-              {companiesData?.map((company: Company) => (
-                <SelectItem key={company._id} value={company._id}>
-                  {company.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            placeholder="Search number or customer…"
+            className="pl-9"
+            aria-label="Search invoices"
+          />
         </div>
-        {companyFilter !== "all" && (
+
+        <Select
+          value={status}
+          onValueChange={(value) => {
+            setStatus(value);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger className="w-full lg:w-40" aria-label="Filter by status">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="issued">Issued</SelectItem>
+            <SelectItem value="void">Void</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={customerId}
+          onValueChange={(value) => {
+            setCustomerId(value);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger className="w-full lg:w-56" aria-label="Filter by customer">
+            <SelectValue placeholder="Customer" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All customers</SelectItem>
+            {(customersQuery.data ?? []).map((customer) => (
+              <SelectItem key={customer._id} value={customer._id}>
+                {customer.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {hasFilters ? (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => {
-              setCompanyFilter("all");
+              setSearch("");
+              setStatus("all");
+              setCustomerId("all");
               setPage(1);
             }}
           >
-            Clear Filter
+            Clear filters
           </Button>
-        )}
+        ) : null}
       </div>
 
-      {/* Data Table */}
-      {isLoading ? (
-        <div className="rounded-lg border p-8 text-center">
-          <p className="text-muted-foreground">Loading invoices...</p>
-        </div>
-      ) : (
-        <DataTable
-          data={data?.invoices || []}
-          columns={columns}
-          actions={actions}
-          onRowClick={handleRowClick}
-          pageSize={limit}
-          emptyMessage="No invoices found. Create your first invoice to get started."
-        />
-      )}
+      <DataTable
+        columns={columns}
+        rows={query.data?.invoices ?? []}
+        getRowId={(invoice) => invoice._id}
+        isLoading={query.isLoading}
+        onRowClick={(invoice) => router.push(`/invoices/${invoice._id}`)}
+        empty={
+          <EmptyState
+            icon={FileText}
+            title={hasFilters ? "No invoices match these filters" : "No invoices yet"}
+            description={
+              hasFilters
+                ? "Adjust the search or filters to see more results."
+                : "Issue your first invoice to start tracking revenue."
+            }
+            action={
+              can("invoice:create") && !hasFilters ? (
+                <Button asChild size="sm">
+                  <Link href="/invoices/new">Create invoice</Link>
+                </Button>
+              ) : undefined
+            }
+          />
+        }
+      />
 
-      {/* Pagination info */}
-      {data && data.total > 0 && (
-        <div className="text-sm text-muted-foreground">
-          Showing {data.invoices.length} of {data.total} invoice{data.total !== 1 ? "s" : ""}
-        </div>
-      )}
+      {query.data ? (
+        <Pagination
+          page={query.data.pagination.page}
+          totalPages={query.data.pagination.totalPages}
+          total={query.data.pagination.total}
+          limit={query.data.pagination.limit}
+          onPageChange={setPage}
+        />
+      ) : null}
     </div>
   );
 }

@@ -31,3 +31,12 @@ export const parseDate = (
 export const isValidDate = (date: Date): boolean => {
   return date instanceof Date && !isNaN(date.getTime());
 };
+
+/** Parse either DD/MM/YYYY or an ISO date string into a Date. */
+export const parseDateInput = (input: string): Date => {
+  const value = input.trim();
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) {
+    return parseDate(value, "DD/MM/YYYY");
+  }
+  return new Date(value);
+};

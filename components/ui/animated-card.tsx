@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { motion, HTMLMotionProps } from "framer-motion";
-import { Card, CardProps } from "./card";
+import { motion, type HTMLMotionProps } from "framer-motion";
+import { Card, type CardProps } from "./card";
 import { fadeIn, slideUp } from "@/lib/utils/animations";
 
 interface AnimatedCardProps extends Omit<CardProps, "ref"> {

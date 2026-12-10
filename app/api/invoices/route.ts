@@ -1,29 +1,40 @@
-import { NextRequest, NextResponse } from "next/server";
+import { createApiHandler } from "@/lib/api/guard";
+import { successResponse, validateBody } from "@/lib/api/route-handler";
 import { findAllInvoices } from "@/lib/db/repositories/invoice-repository";
 import { createInvoice } from "@/lib/services/invoice-service";
-import { createInvoiceSchema } from "@/lib/validations/invoice-schema";
-import connectDB from "@/lib/db/connection";
-import { handleError, validateBody, successResponse } from "@/lib/api/route-handler";
-import { parseDate } from "@/lib/utils/date";
+import { createInvoiceSchema } from "@/lib/validations/entities-schema";
+import { requireTenantId } from "@/lib/auth/context";
+import { parseDateInput } from "@/lib/utils/date";
 import { ValidationError } from "@/lib/errors/api-errors";
+import { writeAudit } from "@/lib/services/audit-service";
+import { clientIp } from "@/lib/redis/rate-limit";
 
-export async function GET(request: NextRequest) {
-  try {
-    await connectDB();
-    const searchParams = request.nextUrl.searchParams;
+export const GET = createApiHandler({
+  permission: "invoice:read",
+  tenantRequired: true,
+  rateLimit: "read",
+  handler: async ({ request, principal }) => {
+    const tenantId = requireTenantId(principal);
+    const params = request.nextUrl.searchParams;
 
-    const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "10", 10);
+    const startDate = params.get("startDate");
+    const endDate = params.get("endDate");
+    const status = params.get("status");
 
-    const companyId = searchParams.get("companyId") || undefined;
-    const startDate = searchParams.get("startDate")
-      ? new Date(searchParams.get("startDate")!)
-      : undefined;
-    const endDate = searchParams.get("endDate")
-      ? new Date(searchParams.get("endDate")!)
-      : undefined;
-
-    const result = await findAllInvoices({ companyId, startDate, endDate }, { page, limit });
+    const result = await findAllInvoices(
+      tenantId,
+      {
+        customerId: params.get("customerId") ?? undefined,
+        status: status === "issued" || status === "void" ? status : undefined,
+        startDate: startDate ? new Date(startDate) : undefined,
+        endDate: endDate ? new Date(endDate) : undefined,
+        search: params.get("search") ?? undefined,
+      },
+      {
+        page: Number.parseInt(params.get("page") ?? "1", 10) || 1,
+        limit: Number.parseInt(params.get("limit") ?? "10", 10) || 10,
+      }
+    );
 
     return successResponse({
       invoices: result.data,
@@ -34,30 +45,61 @@ export async function GET(request: NextRequest) {
         totalPages: result.totalPages,
       },
     });
-  } catch (error) {
-    return handleError(error);
-  }
-}
+  },
+});
 
-export async function POST(request: NextRequest) {
-  try {
-    await connectDB();
-    const validatedData: any = await validateBody(request, createInvoiceSchema);
+export const POST = createApiHandler({
+  permission: "invoice:create",
+  tenantRequired: true,
+  rateLimit: "mutation",
+  idempotent: true,
+  handler: async ({ request, principal, requestId }) => {
+    const tenantId = requireTenantId(principal);
+    const body = await validateBody(request, createInvoiceSchema);
 
-    const invoiceDate = parseDate(validatedData.invoiceDate);
+    const invoiceDate = parseDateInput(body.invoiceDate);
+    if (Number.isNaN(invoiceDate.getTime())) {
+      throw new ValidationError("Invalid invoice date", [
+        { field: "invoiceDate", message: "Invalid date" },
+      ]);
+    }
 
-    if (isNaN(invoiceDate.getTime())) {
-      throw new ValidationError("Invalid date format");
+    let dueDate: Date | null = null;
+    if (body.dueDate) {
+      dueDate = parseDateInput(body.dueDate);
+      if (Number.isNaN(dueDate.getTime())) {
+        throw new ValidationError("Invalid due date", [
+          { field: "dueDate", message: "Invalid date" },
+        ]);
+      }
     }
 
     const invoice = await createInvoice({
+      tenantId,
+      userId: principal.userId,
       invoiceDate,
-      companyId: validatedData.companyId,
-      lineItems: validatedData.lineItems,
+      dueDate,
+      customerId: body.customerId,
+      lineItems: body.lineItems,
+      reference: body.reference,
+      notes: body.notes,
+      terms: body.terms,
+      customFields: body.customFields,
+      requestId,
+    });
+
+    await writeAudit({
+      tenantId,
+      actor: principal,
+      action: "invoice.created",
+      targetType: "Invoice",
+      targetId: String(invoice._id),
+      metadata: { number: invoice.formattedNumber, total: invoice.grandTotal },
+      ip: clientIp(request),
+      userAgent: request.headers.get("user-agent") ?? undefined,
+      requestId,
     });
 
     return successResponse({ invoice }, 201);
-  } catch (error) {
-    return handleError(error);
-  }
-}
+  },
+});

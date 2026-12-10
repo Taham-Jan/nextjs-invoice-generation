@@ -1,14 +1,14 @@
-import Invoice, { IInvoice } from '../models/invoice';
-import { Types } from 'mongoose';
-
-/**
- * Invoice repository for database operations with pagination and filtering
- */
+import Invoice, { type IInvoice } from "@/lib/db/models/invoice";
+import Customer from "@/lib/db/models/customer";
+import Product from "@/lib/db/models/product";
+import { Types } from "mongoose";
 
 export interface InvoiceFilters {
-  companyId?: string | Types.ObjectId;
+  customerId?: string;
+  status?: "issued" | "void";
   startDate?: Date;
   endDate?: Date;
+  search?: string;
 }
 
 export interface PaginationOptions {
@@ -24,183 +24,158 @@ export interface PaginatedResult<T> {
   totalPages: number;
 }
 
-/**
- * Find all invoices with pagination and filtering
- * Results are sorted by invoice date (newest first) and invoice number (descending)
- * 
- * @param filters - Optional filters for company ID and date range
- * @param pagination - Optional pagination parameters (page and limit)
- * @returns Promise resolving to paginated result with invoices, total count, and pagination info
- */
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export async function findAllInvoices(
+  tenantId: string,
   filters: InvoiceFilters = {},
   pagination: PaginationOptions = {}
 ): Promise<PaginatedResult<IInvoice>> {
-  const { page = 1, limit = 10 } = pagination;
-  const skip = (page - 1) * limit;
-  
-  // Build query filter
-  const query: any = {};
-  
-  if (filters.companyId) {
-    if (Types.ObjectId.isValid(filters.companyId)) {
-      query.company = new Types.ObjectId(filters.companyId);
-    }
+  const page = Math.max(1, pagination.page ?? 1);
+  const limit = Math.min(100, Math.max(1, pagination.limit ?? 10));
+  const query: Record<string, unknown> = { tenantId };
+
+  if (filters.customerId && Types.ObjectId.isValid(filters.customerId)) {
+    query.customer = new Types.ObjectId(filters.customerId);
   }
-  
+  if (filters.status) query.status = filters.status;
   if (filters.startDate || filters.endDate) {
-    query.invoiceDate = {};
-    if (filters.startDate) {
-      query.invoiceDate.$gte = filters.startDate;
-    }
-    if (filters.endDate) {
-      query.invoiceDate.$lte = filters.endDate;
-    }
+    const range: Record<string, Date> = {};
+    if (filters.startDate) range.$gte = filters.startDate;
+    if (filters.endDate) range.$lte = filters.endDate;
+    query.invoiceDate = range;
   }
-  
-  // Execute query with pagination
+  if (filters.search) {
+    const regex = escapeRegex(filters.search);
+    query.$or = [
+      { formattedNumber: { $regex: regex, $options: "i" } },
+      { "customerSnapshot.name": { $regex: regex, $options: "i" } },
+    ];
+  }
+
   const [data, total] = await Promise.all([
     Invoice.find(query)
       .sort({ invoiceDate: -1, invoiceNumber: -1 })
-      .skip(skip)
+      .skip((page - 1) * limit)
       .limit(limit)
-      .lean()
-      .exec(),
-    Invoice.countDocuments(query).exec()
+      .lean(),
+    Invoice.countDocuments(query),
   ]);
-  
-  return {
-    data,
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit)
-  };
+
+  return { data, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) };
 }
 
-/**
- * Find invoice by ID
- */
-export async function findInvoiceById(id: string | Types.ObjectId): Promise<IInvoice | null> {
-  if (!Types.ObjectId.isValid(id)) {
-    return null;
-  }
-  return await Invoice.findById(id).lean().exec();
-}
-
-/**
- * Find invoice by invoice number
- */
-export async function findInvoiceByNumber(invoiceNumber: number): Promise<IInvoice | null> {
-  return await Invoice.findOne({ invoiceNumber }).lean().exec();
-}
-
-/**
- * Create a new invoice with all required data
- * 
- * @param data - Complete invoice data including number, date, company, line items, and totals
- * @returns Promise resolving to the created invoice
- * @throws Error if validation fails or duplicate invoice number exists
- */
-export async function createInvoice(data: {
-  invoiceNumber: number;
-  invoiceDate: Date;
-  company: Types.ObjectId;
-  companySnapshot: {
-    name: string;
-    address: string;
-    salesTaxRegistrationNo: string;
-    ntn: string;
-  };
-  lineItems: Array<{
-    srNo: number;
-    productId: Types.ObjectId;
-    description: string;
-    quantity: number;
-    rate: number;
-    valueExcludingTax: number;
-    salesTax: number;
-    valueIncludingTax: number;
-    gstPercent: number;
-  }>;
-  subtotal: number;
-  totalSalesTax: number;
-  grandTotal: number;
-  grandTotalInWords: string;
-  generatedFilePath?: string;
-}): Promise<IInvoice> {
-  const invoice = new Invoice(data);
-  return await invoice.save();
-}
-
-/**
- * Update invoice by ID
- */
-export async function updateInvoice(
-  id: string | Types.ObjectId,
-  data: Partial<{
-    generatedFilePath: string;
-  }>
+export async function findInvoiceById(
+  tenantId: string,
+  id: string
 ): Promise<IInvoice | null> {
-  if (!Types.ObjectId.isValid(id)) {
-    return null;
-  }
-  return await Invoice.findByIdAndUpdate(
-    id,
-    { $set: data },
-    { new: true, runValidators: true }
-  ).lean().exec();
+  if (!Types.ObjectId.isValid(id)) return null;
+  return Invoice.findOne({ _id: id, tenantId }).lean();
 }
 
-/**
- * Delete invoice by ID
- */
-export async function deleteInvoice(id: string | Types.ObjectId): Promise<boolean> {
-  if (!Types.ObjectId.isValid(id)) {
-    return false;
-  }
-  const result = await Invoice.findByIdAndDelete(id).exec();
-  return result !== null;
+export async function findInvoiceByPublicToken(token: string): Promise<IInvoice | null> {
+  return Invoice.findOne({ publicToken: token }).lean();
 }
 
-/**
- * Find recent invoices sorted by creation date
- * 
- * @param limit - Maximum number of invoices to return (default: 10)
- * @returns Promise resolving to array of recent invoices
- */
-export async function findRecentInvoices(limit: number = 10): Promise<IInvoice[]> {
-  return await Invoice.find()
+export async function findRecentInvoices(
+  tenantId: string,
+  limit = 8
+): Promise<IInvoice[]> {
+  return Invoice.find({ tenantId })
     .sort({ createdAt: -1 })
     .limit(limit)
-    .lean()
-    .exec();
+    .lean();
 }
 
-/**
- * Count total invoices matching the given filters
- * 
- * @param filters - Optional filters for company ID and date range
- * @returns Promise resolving to the count of matching invoices
- */
-export async function countInvoices(filters: InvoiceFilters = {}): Promise<number> {
-  const query: any = {};
-  
-  if (filters.companyId) {
-    if (Types.ObjectId.isValid(filters.companyId)) {
-      query.company = new Types.ObjectId(filters.companyId);
-    }
-  }
-  
-  if (filters.startDate || filters.endDate) {
-    query.invoiceDate = {};
-    if (filters.startDate) {
-      query.invoiceDate.$gte = filters.startDate;
-    }
-    if (filters.endDate) {
-      query.invoiceDate.$lte = filters.endDate;
-    }
-  }
-  
-  return await Invoice.countDocuments(query).exec();
+export interface TenantStats {
+  invoiceCount: number;
+  issuedCount: number;
+  voidCount: number;
+  revenue: number;
+  revenueThisMonth: number;
+  invoiceCountThisMonth: number;
+  customerCount: number;
+  productCount: number;
+  monthly: Array<{ month: string; total: number; count: number }>;
+}
+
+export async function getTenantStats(tenantId: string): Promise<TenantStats> {
+  const tenantObjectId = new Types.ObjectId(tenantId);
+  const startOfMonth = new Date();
+  startOfMonth.setDate(1);
+  startOfMonth.setHours(0, 0, 0, 0);
+
+  const sixMonthsAgo = new Date();
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+  sixMonthsAgo.setDate(1);
+  sixMonthsAgo.setHours(0, 0, 0, 0);
+
+  const [invoiceCount, issuedAgg, voidCount, customerCount, productCount, monthlyAgg] =
+    await Promise.all([
+      Invoice.countDocuments({ tenantId: tenantObjectId }),
+      Invoice.aggregate<{
+        _id: null;
+        revenue: number;
+        issued: number;
+        monthRevenue: number;
+        monthCount: number;
+      }>([
+        { $match: { tenantId: tenantObjectId, status: "issued" } },
+        {
+          $group: {
+            _id: null,
+            revenue: { $sum: "$grandTotal" },
+            issued: { $sum: 1 },
+            monthRevenue: {
+              $sum: {
+                $cond: [{ $gte: ["$invoiceDate", startOfMonth] }, "$grandTotal", 0],
+              },
+            },
+            monthCount: {
+              $sum: { $cond: [{ $gte: ["$invoiceDate", startOfMonth] }, 1, 0] },
+            },
+          },
+        },
+      ]),
+      Invoice.countDocuments({ tenantId: tenantObjectId, status: "void" }),
+      Customer.countDocuments({ tenantId: tenantObjectId, isActive: true }),
+      Product.countDocuments({ tenantId: tenantObjectId, isActive: true }),
+      Invoice.aggregate<{ _id: { year: number; month: number }; total: number; count: number }>([
+        {
+          $match: {
+            tenantId: tenantObjectId,
+            status: "issued",
+            invoiceDate: { $gte: sixMonthsAgo },
+          },
+        },
+        {
+          $group: {
+            _id: { year: { $year: "$invoiceDate" }, month: { $month: "$invoiceDate" } },
+            total: { $sum: "$grandTotal" },
+            count: { $sum: 1 },
+          },
+        },
+        { $sort: { "_id.year": 1, "_id.month": 1 } },
+      ]),
+    ]);
+
+  const issued = issuedAgg[0];
+
+  return {
+    invoiceCount,
+    issuedCount: issued?.issued ?? 0,
+    voidCount,
+    revenue: issued?.revenue ?? 0,
+    revenueThisMonth: issued?.monthRevenue ?? 0,
+    invoiceCountThisMonth: issued?.monthCount ?? 0,
+    customerCount,
+    productCount,
+    monthly: monthlyAgg.map((row) => ({
+      month: `${row._id.year}-${String(row._id.month).padStart(2, "0")}`,
+      total: row.total,
+      count: row.count,
+    })),
+  };
 }

@@ -1,62 +1,71 @@
-import { NextRequest, NextResponse } from "next/server";
+import { createApiHandler } from "@/lib/api/guard";
+import { successResponse, validateBody } from "@/lib/api/route-handler";
 import {
   findProductById,
   updateProduct,
-  deleteProduct,
+  deactivateProduct,
 } from "@/lib/db/repositories/product-repository";
-import { updateProductSchema } from "@/lib/validations/product-schema";
-import connectDB from "@/lib/db/connection";
-import { handleError, validateBody, successResponse } from "@/lib/api/route-handler";
+import { updateProductSchema } from "@/lib/validations/entities-schema";
+import { requireTenantId } from "@/lib/auth/context";
 import { NotFoundError } from "@/lib/errors/api-errors";
+import { writeAudit } from "@/lib/services/audit-service";
+import { clientIp } from "@/lib/redis/rate-limit";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await connectDB();
-    const { id } = await params;
-    const product = await findProductById(id);
+export const GET = createApiHandler({
+  permission: "product:read",
+  tenantRequired: true,
+  rateLimit: "read",
+  handler: async ({ principal, params }) => {
+    const tenantId = requireTenantId(principal);
+    const product = await findProductById(tenantId, params.id);
+    if (!product) throw new NotFoundError("Product", params.id);
+    return successResponse({ product });
+  },
+});
 
-    if (!product) {
-      throw new NotFoundError("Product", id);
-    }
+export const PATCH = createApiHandler({
+  permission: "product:write",
+  tenantRequired: true,
+  rateLimit: "mutation",
+  handler: async ({ request, principal, params, requestId }) => {
+    const tenantId = requireTenantId(principal);
+    const body = await validateBody(request, updateProductSchema);
+    const product = await updateProduct(tenantId, params.id, body);
+    if (!product) throw new NotFoundError("Product", params.id);
+
+    await writeAudit({
+      tenantId,
+      actor: principal,
+      action: "product.updated",
+      targetType: "Product",
+      targetId: params.id,
+      ip: clientIp(request),
+      requestId,
+    });
 
     return successResponse({ product });
-  } catch (error) {
-    return handleError(error);
-  }
-}
+  },
+});
 
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    await connectDB();
-    const { id } = await params;
-    const validatedData = await validateBody(request, updateProductSchema);
-    const product = await updateProduct(id, validatedData);
+export const DELETE = createApiHandler({
+  permission: "product:delete",
+  tenantRequired: true,
+  rateLimit: "mutation",
+  handler: async ({ request, principal, params, requestId }) => {
+    const tenantId = requireTenantId(principal);
+    const product = await deactivateProduct(tenantId, params.id);
+    if (!product) throw new NotFoundError("Product", params.id);
 
-    if (!product) {
-      throw new NotFoundError("Product", id);
-    }
+    await writeAudit({
+      tenantId,
+      actor: principal,
+      action: "product.deactivated",
+      targetType: "Product",
+      targetId: params.id,
+      ip: clientIp(request),
+      requestId,
+    });
 
     return successResponse({ product });
-  } catch (error) {
-    return handleError(error);
-  }
-}
-
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    await connectDB();
-    const { id } = await params;
-    const product = await deleteProduct(id);
-
-    if (!product) {
-      throw new NotFoundError("Product", id);
-    }
-
-    return successResponse({ success: true, message: "Product deleted successfully" });
-  } catch (error) {
-    return handleError(error);
-  }
-}
+  },
+});
