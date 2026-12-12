@@ -1,23 +1,22 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { Field, FormError } from "@/components/shared/field";
+import { QueryError } from "@/components/shared/query-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/components/providers/session-provider";
 import { useFormat } from "@/lib/hooks/use-format";
 import { apiClient, ApiClientError } from "@/lib/api/client";
 import type { CustomerDto, InvoiceDto, ProductDto } from "@/lib/types";
-import type {
-  CustomFieldDefinition,
-  InvoiceFormDefinition,
-} from "@/lib/config/forms";
+import type { CustomFieldDefinition, InvoiceFormDefinition } from "@/lib/config/forms";
 import type { PlatformSettings } from "@/lib/config/settings";
+import { calculateInvoiceTotals, calculateLineItem } from "@/lib/services/calculation-service";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
@@ -49,12 +48,15 @@ function addDays(value: string, days: number): string {
   return toInputDate(date);
 }
 
-function newLine(): LineDraft {
+/**
+ * Line ids are deterministic on purpose: generating a random UUID during render
+ * made the server HTML and the hydrating client HTML disagree, which React
+ * reports as a hydration mismatch. New rows added after mount get ids from a
+ * client-only counter, so they never participate in hydration.
+ */
+function newLine(key: string): LineDraft {
   return {
-    key:
-      typeof crypto !== "undefined" && "randomUUID" in crypto
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random()}`,
+    key,
     productId: "",
     quantity: "1",
   };
@@ -71,20 +73,101 @@ export default function NewInvoicePage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { session } = useSession();
-  const { moneyWithSymbol } = useFormat();
+  const { moneyWithSymbol, dateOnly } = useFormat();
 
-  const today = useMemo(() => toInputDate(new Date()), []);
+  const nextLineId = useRef(1);
+  const lineProductRefs = useRef(new Map<string, HTMLSelectElement>());
+  const pendingFocusKey = useRef<string | null>(null);
+  const mobileActionRef = useRef<HTMLDivElement>(null);
+  const submissionLock = useRef(false);
+  const submitted = useRef(false);
+  const dirtyRef = useRef(false);
+  const formErrorRef = useRef<HTMLDivElement>(null);
   const [customerId, setCustomerId] = useState("");
-  const [invoiceDate, setInvoiceDate] = useState(today);
-  const [dueDate, setDueDate] = useState(today);
+  const [invoiceDate, setInvoiceDate] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
   const [customFields, setCustomFields] = useState<Record<string, unknown>>({});
-  const [lines, setLines] = useState<LineDraft[]>([newLine()]);
+  const [lines, setLines] = useState<LineDraft[]>(() => [newLine("line-0")]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const [hasEdits, setHasEdits] = useState(false);
+
+  useEffect(() => {
+    dirtyRef.current = hasEdits;
+  }, [hasEdits]);
+
+  useEffect(() => {
+    const key = pendingFocusKey.current;
+    if (!key) return;
+    lineProductRefs.current.get(key)?.focus();
+    pendingFocusKey.current = null;
+  }, [lines]);
+
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!dirtyRef.current || submitted.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+
+    const confirmInternalNavigation = (event: MouseEvent) => {
+      if (!dirtyRef.current || submitted.current || !(event.target instanceof Element)) return;
+      const link = event.target.closest("a[href]");
+      if (!(link instanceof HTMLAnchorElement)) return;
+      if (link.target && link.target !== "_self") return;
+
+      const destination = new URL(link.href, window.location.href);
+      if (
+        destination.origin !== window.location.origin ||
+        destination.href === window.location.href
+      )
+        return;
+      if (!window.confirm("Leave this invoice? Your changes have not been saved.")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+
+      dirtyRef.current = false;
+    };
+
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", confirmInternalNavigation, true);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      document.removeEventListener("click", confirmInternalNavigation, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+
+    const updateKeyboardInset = () => {
+      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      mobileActionRef.current?.style.setProperty("--keyboard-inset", `${inset}px`);
+    };
+
+    updateKeyboardInset();
+    viewport.addEventListener("resize", updateKeyboardInset);
+    viewport.addEventListener("scroll", updateKeyboardInset);
+    return () => {
+      viewport.removeEventListener("resize", updateKeyboardInset);
+      viewport.removeEventListener("scroll", updateKeyboardInset);
+    };
+  }, []);
+
+  // Dates depend on the user's clock/timezone, so they are set after mount.
+  // Rendering them on the server risked a value that differs from the browser's.
+  useEffect(() => {
+    const now = toInputDate(new Date());
+    setInvoiceDate((current) => current || now);
+    setDueDate((current) => current || now);
+  }, []);
 
   const customersQuery = useQuery({
     queryKey: ["customers", "active"],
@@ -138,20 +221,44 @@ export default function NewInvoicePage() {
     [productsQuery.data]
   );
 
-  const totals = useMemo(() => {
-    let subtotal = 0;
-    let totalTax = 0;
-    for (const line of lines) {
-      const product = productMap.get(line.productId);
-      const quantity = Number.parseInt(line.quantity, 10);
-      if (!product || !Number.isFinite(quantity) || quantity <= 0) continue;
-      const base = product.rate * quantity;
-      const tax = (base * product.gstPercent) / 100;
-      subtotal += base;
-      totalTax += tax;
-    }
-    return { subtotal, totalTax, grandTotal: subtotal + totalTax };
-  }, [lines, productMap]);
+  const calculatedLines = useMemo(
+    () =>
+      lines.map((line) => {
+        const product = productMap.get(line.productId);
+        const quantity = Number(line.quantity);
+        if (!product || !Number.isInteger(quantity) || quantity <= 0) return null;
+        return {
+          product,
+          quantity,
+          calculation: calculateLineItem(quantity, product.rate, product.gstPercent),
+        };
+      }),
+    [lines, productMap]
+  );
+  const totals = useMemo(
+    () =>
+      calculateInvoiceTotals(calculatedLines.flatMap((line) => (line ? [line.calculation] : []))),
+    [calculatedLines]
+  );
+  const [announcedTotal, setAnnouncedTotal] = useState(totals.grandTotal);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setAnnouncedTotal(totals.grandTotal), 350);
+    return () => window.clearTimeout(timeout);
+  }, [totals.grandTotal]);
+  useEffect(() => {
+    if (error) formErrorRef.current?.focus();
+  }, [error]);
+  const selectedCustomer = (customersQuery.data ?? []).find(
+    (customer) => customer._id === customerId
+  );
+  const setupQueries = [customersQuery, productsQuery, formQuery, settingsQuery];
+  const setupLoading = setupQueries.some((query) => query.isLoading);
+  const setupError = setupQueries.find((query) => query.isError);
+  const canIssue =
+    !setupLoading &&
+    !setupError &&
+    (customersQuery.data?.length ?? 0) > 0 &&
+    (productsQuery.data?.length ?? 0) > 0;
 
   const coreFields = form?.definition.coreFields ?? [];
   const visibleCore = (key: string) =>
@@ -178,13 +285,58 @@ export default function NewInvoicePage() {
   }, [form]);
 
   function updateLine(key: string, patch: Partial<LineDraft>) {
-    setLines((current) =>
-      current.map((line) => (line.key === key ? { ...line, ...patch } : line))
-    );
+    setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   }
 
   function removeLine(key: string) {
-    setLines((current) => (current.length === 1 ? current : current.filter((line) => line.key !== key)));
+    lineProductRefs.current.delete(key);
+    setHasEdits(true);
+    setLines((current) => {
+      if (current.length === 1) return current;
+      return current.filter((line) => line.key !== key);
+    });
+  }
+
+  function addLine(afterKey?: string) {
+    if (lines.length >= 100) return;
+    setHasEdits(true);
+    const key = `line-${nextLineId.current++}`;
+    pendingFocusKey.current = key;
+    const newRow = newLine(key);
+    setLines((current) => {
+      if (current.length >= 100) return current;
+      if (!afterKey) return [...current, newRow];
+      const index = current.findIndex((line) => line.key === afterKey);
+      return [...current.slice(0, index + 1), newRow, ...current.slice(index + 1)];
+    });
+  }
+
+  function duplicateLine(key: string) {
+    if (lines.length >= 100) return;
+    const original = lines.find((line) => line.key === key);
+    if (!original) return;
+    const keyForCopy = `line-${nextLineId.current++}`;
+    const copy = { ...original, key: keyForCopy };
+    pendingFocusKey.current = keyForCopy;
+    setHasEdits(true);
+    setLines((current) => {
+      if (current.length >= 100) return current;
+      const index = current.findIndex((line) => line.key === key);
+      if (index < 0) return current;
+      return [...current.slice(0, index + 1), copy, ...current.slice(index + 1)];
+    });
+  }
+
+  function moveLine(key: string, direction: -1 | 1) {
+    setHasEdits(true);
+    setLines((current) => {
+      const index = current.findIndex((line) => line.key === key);
+      const destination = index + direction;
+      if (index < 0 || destination < 0 || destination >= current.length) return current;
+      const reordered = [...current];
+      [reordered[index], reordered[destination]] = [reordered[destination], reordered[index]];
+      return reordered;
+    });
   }
 
   function setCustomField(key: string, value: unknown) {
@@ -193,6 +345,7 @@ export default function NewInvoicePage() {
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionLock.current) return;
     setError(null);
 
     if (!customerId) {
@@ -204,12 +357,19 @@ export default function NewInvoicePage() {
       return;
     }
 
+    const hasInvalidQuantity = lines.some((line) => {
+      if (!line.productId) return false;
+      const quantity = Number(line.quantity);
+      return !Number.isInteger(quantity) || quantity < 1 || quantity > 1_000_000;
+    });
+    if (hasInvalidQuantity) {
+      setError("Each selected product needs a whole-number quantity between 1 and 1,000,000.");
+      return;
+    }
+
     const lineItems = lines
-      .map((line) => ({
-        productId: line.productId,
-        quantity: Number.parseInt(line.quantity, 10),
-      }))
-      .filter((line) => line.productId && Number.isFinite(line.quantity) && line.quantity > 0);
+      .map((line) => ({ productId: line.productId, quantity: Number(line.quantity) }))
+      .filter((line) => line.productId && Number.isInteger(line.quantity) && line.quantity > 0);
 
     if (lineItems.length === 0) {
       setError("Add at least one line item with a product and quantity.");
@@ -227,50 +387,126 @@ export default function NewInvoicePage() {
       customFields,
     };
 
+    submissionLock.current = true;
     setSubmitting(true);
     try {
       const result = await apiClient.postIdempotent<{ invoice: InvoiceDto }>("/invoices", payload);
+      submitted.current = true;
+      dirtyRef.current = false;
       toast({ title: "Invoice issued", description: result.invoice.formattedNumber });
       void queryClient.invalidateQueries({ queryKey: ["invoices"] });
       void queryClient.invalidateQueries({ queryKey: ["stats"] });
       router.push(`/invoices/${result.invoice._id}`);
     } catch (err) {
       setError(
-        err instanceof ApiClientError ? err.message : "Could not issue the invoice. Please try again."
+        err instanceof ApiClientError
+          ? err.message
+          : "Could not issue the invoice. Please try again."
       );
+    } finally {
+      submissionLock.current = false;
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="space-y-5">
+    <div className="min-h-dvh space-y-5 pb-28 lg:pb-0">
       <PageHeader
-        eyebrow="Create"
         title="New invoice"
+        titleClassName="font-sans text-3xl font-semibold tracking-tight sm:text-4xl"
         description="Rates, tax, and totals are recalculated on the server when the invoice is issued."
         actions={
-          <Button asChild variant="outline">
-            <Link href="/invoices">
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back
-            </Link>
-          </Button>
+          <>
+            {hasEdits ? (
+              <span className="text-xs text-muted-foreground" role="status" aria-live="polite">
+                Changes not saved
+              </span>
+            ) : null}
+            <Button asChild variant="outline" className="min-h-11">
+              <Link href="/invoices">
+                <ArrowLeft aria-hidden="true" />
+                Invoices
+              </Link>
+            </Button>
+          </>
         }
       />
 
-      <form onSubmit={submit} className="grid gap-5 xl:grid-cols-[1fr_20rem]">
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        Invoice total {moneyWithSymbol(announcedTotal)}
+      </p>
+
+      {setupLoading ? (
+        <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+          Loading customers, products, and invoice settings…
+        </p>
+      ) : null}
+      {setupError ? (
+        <QueryError
+          title="Invoice setup could not be loaded"
+          error={setupError.error}
+          onRetry={() => {
+            void customersQuery.refetch();
+            void productsQuery.refetch();
+            void formQuery.refetch();
+            void settingsQuery.refetch();
+          }}
+          isRetrying={setupLoading}
+        />
+      ) : null}
+      {!setupLoading && !setupError && customersQuery.data?.length === 0 ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p className="mb-0 text-foreground">Add an active customer before issuing an invoice.</p>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href="/customers">Add customer</Link>
+          </Button>
+        </div>
+      ) : null}
+      {!setupLoading && !setupError && productsQuery.data?.length === 0 ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p className="mb-0 text-foreground">Add an active product before issuing an invoice.</p>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href="/products">Add product</Link>
+          </Button>
+        </div>
+      ) : null}
+
+      <form
+        id="invoice-form"
+        onSubmit={submit}
+        onChange={() => setHasEdits(true)}
+        onKeyDown={(event) => {
+          if (
+            event.altKey &&
+            event.shiftKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            event.key.toLowerCase() === "n" &&
+            !(event.target instanceof HTMLTextAreaElement)
+          ) {
+            event.preventDefault();
+            addLine();
+          }
+        }}
+        className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:pb-0"
+      >
         <div className="space-y-5">
-          <section className="rounded-xl border bg-card p-5">
-            <h2 className="text-sm font-semibold">Invoice details</h2>
+          <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+            <h2 className="text-base font-semibold">Invoice details</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {visibleCore("customer") ? (
-                <Field label={coreLabel("customer", "Bill to")} htmlFor="customer" required className="sm:col-span-2">
+                <Field
+                  label={coreLabel("customer", "Bill to")}
+                  htmlFor="customer"
+                  required
+                  className="sm:col-span-2"
+                >
                   <select
                     id="customer"
                     value={customerId}
                     onChange={(event) => setCustomerId(event.target.value)}
                     required
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
                   >
                     <option value="">Select a customer…</option>
                     {(customersQuery.data ?? []).map((customer) => (
@@ -292,7 +528,11 @@ export default function NewInvoicePage() {
               ) : null}
 
               {visibleCore("invoiceDate") ? (
-                <Field label={coreLabel("invoiceDate", "Invoice date")} htmlFor="invoiceDate" required>
+                <Field
+                  label={coreLabel("invoiceDate", "Invoice date")}
+                  htmlFor="invoiceDate"
+                  required
+                >
                   <Input
                     id="invoiceDate"
                     type="date"
@@ -315,7 +555,11 @@ export default function NewInvoicePage() {
               ) : null}
 
               {visibleCore("reference") ? (
-                <Field label={coreLabel("reference", "Reference")} htmlFor="reference" className="sm:col-span-2">
+                <Field
+                  label={coreLabel("reference", "Reference")}
+                  htmlFor="reference"
+                  className="sm:col-span-2"
+                >
                   <Input
                     id="reference"
                     value={reference}
@@ -327,32 +571,56 @@ export default function NewInvoicePage() {
             </div>
           </section>
 
-          <section className="rounded-xl border bg-card p-5">
+          <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Line items</h2>
-              <Button type="button" variant="outline" size="sm" onClick={() => setLines((c) => [...c, newLine()])}>
-                <Plus className="mr-1.5 h-3.5 w-3.5" />
+              <div>
+                <h2 className="text-base font-semibold">Line items</h2>
+                <p className="mb-0 mt-1 text-xs text-muted-foreground">
+                  {lines.length} of 100 lines · Press Alt+Shift+N to add a line
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 shrink-0"
+                onClick={() => addLine()}
+                disabled={lines.length >= 100}
+                aria-keyshortcuts="Alt+Shift+N"
+              >
+                <Plus aria-hidden="true" />
                 Add line
               </Button>
             </div>
 
             <div className="mt-4 space-y-3">
               {lines.map((line, index) => {
-                const product = productMap.get(line.productId);
-                const quantity = Number.parseInt(line.quantity, 10);
-                const base = product && Number.isFinite(quantity) ? product.rate * quantity : 0;
-                const tax = product ? (base * product.gstPercent) / 100 : 0;
+                const calculated = calculatedLines[index];
+                const quantity = Number(line.quantity);
+                const invalidQuantity = Boolean(
+                  line.productId &&
+                  (!Number.isInteger(quantity) || quantity < 1 || quantity > 1_000_000)
+                );
                 return (
                   <div
                     key={line.key}
-                    className="grid gap-3 rounded-lg border border-border/70 bg-background/50 p-3 sm:grid-cols-[minmax(0,1fr)_5.5rem_7rem_2rem] sm:items-end"
+                    className="grid gap-3 rounded-lg border border-border/70 bg-background/50 p-3 sm:grid-cols-[minmax(0,1fr)_6rem_8rem] sm:items-end"
                   >
-                    <Field label={`Line ${index + 1} product`} htmlFor={`product-${line.key}`}>
+                    <Field
+                      label={`Line ${index + 1} product`}
+                      htmlFor={`product-${line.key}`}
+                      className="sm:col-span-1"
+                    >
                       <select
                         id={`product-${line.key}`}
+                        ref={(element) => {
+                          if (element) lineProductRefs.current.set(line.key, element);
+                          else lineProductRefs.current.delete(line.key);
+                        }}
                         value={line.productId}
-                        onChange={(event) => updateLine(line.key, { productId: event.target.value })}
-                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onChange={(event) =>
+                          updateLine(line.key, { productId: event.target.value })
+                        }
+                        className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
                       >
                         <option value="">Select product…</option>
                         {(productsQuery.data ?? []).map((item) => (
@@ -367,31 +635,94 @@ export default function NewInvoicePage() {
                         id={`qty-${line.key}`}
                         type="number"
                         min={1}
+                        max={1_000_000}
                         step={1}
+                        required={Boolean(line.productId)}
                         value={line.quantity}
+                        aria-invalid={invalidQuantity}
+                        aria-describedby={invalidQuantity ? `qty-error-${line.key}` : undefined}
                         onChange={(event) => updateLine(line.key, { quantity: event.target.value })}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                          event.preventDefault();
+                          const nextLine = lines[index + 1];
+                          if (nextLine) lineProductRefs.current.get(nextLine.key)?.focus();
+                          else addLine(line.key);
+                        }}
+                        className="text-base sm:text-sm"
                       />
+                      {invalidQuantity ? (
+                        <span
+                          id={`qty-error-${line.key}`}
+                          className="block text-xs text-destructive"
+                        >
+                          Use a whole number from 1 to 1,000,000.
+                        </span>
+                      ) : null}
                     </Field>
                     <div className="text-left sm:text-right">
                       <p className="text-xs font-semibold text-muted-foreground">Line total</p>
-                      <p className="mono-numeric mt-1 text-sm font-medium">
-                        {moneyWithSymbol(base + tax)}
+                      <p className="mt-1 text-sm font-semibold tabular-nums">
+                        {calculated
+                          ? moneyWithSymbol(calculated.calculation.valueIncludingTax)
+                          : "—"}
                       </p>
                       <p className="text-[0.68rem] text-muted-foreground">
-                        incl. {moneyWithSymbol(tax)} tax
+                        {calculated
+                          ? `incl. ${moneyWithSymbol(calculated.calculation.salesTax)} tax`
+                          : "Select a product"}
                       </p>
                     </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-10 w-8 text-muted-foreground hover:text-destructive"
-                      onClick={() => removeLine(line.key)}
-                      disabled={lines.length === 1}
-                      aria-label={`Remove line ${index + 1}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-end gap-1 sm:col-span-3">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-10 w-10 text-muted-foreground"
+                        onClick={() => moveLine(line.key, -1)}
+                        disabled={index === 0}
+                        aria-label={`Move line ${index + 1} up`}
+                        title="Move up"
+                      >
+                        <ArrowUp aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-10 w-10 text-muted-foreground"
+                        onClick={() => moveLine(line.key, 1)}
+                        disabled={index === lines.length - 1}
+                        aria-label={`Move line ${index + 1} down`}
+                        title="Move down"
+                      >
+                        <ArrowDown aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-10 w-10 text-muted-foreground"
+                        onClick={() => duplicateLine(line.key)}
+                        disabled={lines.length >= 100}
+                        aria-label={`Duplicate line ${index + 1}`}
+                        title="Duplicate line"
+                      >
+                        <Copy aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-10 w-10 text-muted-foreground hover:text-destructive"
+                        onClick={() => removeLine(line.key)}
+                        disabled={lines.length === 1}
+                        aria-label={`Remove line ${index + 1}`}
+                        title="Remove line"
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </div>
                   </div>
                 );
               })}
@@ -399,8 +730,8 @@ export default function NewInvoicePage() {
           </section>
 
           {visibleCore("notes") || visibleCore("terms") ? (
-            <section className="rounded-xl border bg-card p-5">
-              <h2 className="text-sm font-semibold">Notes & terms</h2>
+            <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
+              <h2 className="text-base font-semibold">Notes & terms</h2>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {visibleCore("notes") ? (
                   <Field label={coreLabel("notes", "Notes")} htmlFor="notes">
@@ -409,7 +740,7 @@ export default function NewInvoicePage() {
                       value={notes}
                       onChange={(event) => setNotes(event.target.value)}
                       rows={3}
-                      className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
                     />
                   </Field>
                 ) : null}
@@ -420,7 +751,7 @@ export default function NewInvoicePage() {
                       value={terms}
                       onChange={(event) => setTerms(event.target.value)}
                       rows={3}
-                      className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
                     />
                   </Field>
                 ) : null}
@@ -429,8 +760,8 @@ export default function NewInvoicePage() {
           ) : null}
 
           {extraSections.map(({ key, section, fields }) => (
-            <section key={key} className="rounded-xl border bg-card p-5">
-              <h2 className="text-sm font-semibold">{section?.label ?? key}</h2>
+            <section key={key} className="rounded-xl border border-border bg-card p-4 sm:p-5">
+              <h2 className="text-base font-semibold">{section?.label ?? key}</h2>
               {section?.description ? (
                 <p className="mt-1 text-xs text-muted-foreground">{section.description}</p>
               ) : null}
@@ -457,32 +788,123 @@ export default function NewInvoicePage() {
           </p>
         </div>
 
-        <aside className="space-y-4 xl:sticky xl:top-24 xl:self-start">
-          <div className="rounded-xl border bg-card p-5">
-            <h2 className="text-sm font-semibold">Summary</h2>
-            <dl className="mt-4 space-y-2 text-sm">
-              <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">Subtotal</dt>
-                <dd className="mono-numeric">{moneyWithSymbol(totals.subtotal)}</dd>
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <div className="overflow-hidden rounded-xl border border-border bg-white text-slate-900 shadow-[0_2px_10px_rgb(17_26_44/0.06)]">
+            <div className="border-b border-slate-200 px-5 py-4">
+              <p className="mb-0 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
+                Live estimate
+              </p>
+              <h2 className="mb-0 mt-1 text-lg font-semibold tracking-tight">Invoice</h2>
+              <p className="mb-0 mt-1 text-xs leading-relaxed text-slate-500">
+                Final invoice number and document are created when you issue the invoice. The server
+                confirms totals.
+              </p>
+            </div>
+            <div className="space-y-4 px-5 py-4">
+              <div className="flex items-start justify-between gap-3 text-xs">
+                <div className="min-w-0">
+                  <p className="mb-1 font-medium text-slate-500">From</p>
+                  <p className="mb-0 break-words font-semibold text-slate-900">
+                    {settings?.general.legalName ?? "Your business"}
+                  </p>
+                </div>
+                <div className="min-w-0 text-right">
+                  <p className="mb-1 font-medium text-slate-500">Bill to</p>
+                  <p className="mb-0 break-words font-semibold text-slate-900">
+                    {selectedCustomer?.name ?? "Choose a customer"}
+                  </p>
+                  {selectedCustomer?.email ? (
+                    <p className="mb-0 mt-0.5 break-all text-slate-500">{selectedCustomer.email}</p>
+                  ) : null}
+                </div>
               </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-muted-foreground">
-                  {session?.tax.label ?? "Sales tax"}
-                </dt>
-                <dd className="mono-numeric">{moneyWithSymbol(totals.totalTax)}</dd>
+              <div className="grid grid-cols-2 gap-3 border-y border-slate-200 py-3 text-xs">
+                <div>
+                  <p className="mb-1 text-slate-500">Invoice date</p>
+                  <p className="mb-0 font-medium text-slate-900">
+                    {invoiceDate ? dateOnly(`${invoiceDate}T00:00:00.000Z`) : "Not set"}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="mb-1 text-slate-500">Due date</p>
+                  <p className="mb-0 font-medium text-slate-900">
+                    {dueDate ? dateOnly(`${dueDate}T00:00:00.000Z`) : "Not set"}
+                  </p>
+                </div>
               </div>
-              <div className="flex items-center justify-between border-t pt-2 text-base font-semibold">
-                <dt>Grand total</dt>
-                <dd className="mono-numeric">{moneyWithSymbol(totals.grandTotal)}</dd>
+              <div>
+                <p className="mb-2 text-xs font-semibold text-slate-500">Items</p>
+                <div
+                  className="max-h-64 space-y-3 overflow-y-auto pr-1"
+                  aria-label="Invoice preview line items"
+                >
+                  {lines.map((line, index) => {
+                    const calculated = calculatedLines[index];
+                    return (
+                      <div
+                        key={line.key}
+                        className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="mb-0 break-words font-medium text-slate-900">
+                            {calculated?.product.description ||
+                              calculated?.product.name ||
+                              "Select a product"}
+                          </p>
+                          {calculated ? (
+                            <p className="mb-0 mt-0.5 text-slate-500">
+                              {calculated.quantity} × {moneyWithSymbol(calculated.product.rate)} ·
+                              incl. tax
+                            </p>
+                          ) : null}
+                        </div>
+                        <p className="mb-0 text-right font-medium tabular-nums text-slate-900">
+                          {calculated
+                            ? moneyWithSymbol(calculated.calculation.valueIncludingTax)
+                            : "—"}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </dl>
+              <dl className="space-y-2 border-t border-slate-200 pt-3 text-sm">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Subtotal</dt>
+                  <dd className="mb-0 tabular-nums">{moneyWithSymbol(totals.subtotal)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="min-w-0 break-words text-slate-500">
+                    {session?.tax.label ?? "Sales tax"}
+                  </dt>
+                  <dd className="mb-0 tabular-nums">{moneyWithSymbol(totals.totalSalesTax)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-3 text-base font-semibold">
+                  <dt>Total</dt>
+                  <dd className="mb-0 tabular-nums">{moneyWithSymbol(totals.grandTotal)}</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+          <div className="space-y-2">
+            {error ? (
+              <div
+                ref={formErrorRef}
+                tabIndex={-1}
+                className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <FormError message={error} />
+              </div>
+            ) : null}
 
-            <FormError message={error} />
-
-            <Button type="submit" className="mt-4 w-full" disabled={submitting}>
+            <Button
+              type="submit"
+              className="hidden min-h-11 w-full lg:flex"
+              disabled={submitting || !canIssue}
+            >
               {submitting ? "Issuing…" : "Issue invoice"}
             </Button>
-            <p className="mt-3 text-xs text-muted-foreground">
+            <p className="mb-0 text-xs text-muted-foreground">
               The invoice number is allocated after validation and cannot be reused once issued.
             </p>
           </div>
@@ -497,6 +919,28 @@ export default function NewInvoicePage() {
             </div>
           ) : null}
         </aside>
+
+        <div
+          ref={mobileActionRef}
+          style={{ bottom: "calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom))" }}
+          className="fixed inset-x-0 z-40 border-t border-border bg-card px-4 pt-3 pb-[0.75rem] shadow-[0_-8px_20px_rgb(17_26_44/0.08)] lg:hidden"
+        >
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="mb-0 text-xs text-muted-foreground">Total</p>
+              <p className="mb-0 truncate text-base font-semibold tabular-nums text-foreground">
+                {moneyWithSymbol(totals.grandTotal)}
+              </p>
+            </div>
+            <Button
+              type="submit"
+              className="min-h-11 shrink-0 px-5"
+              disabled={submitting || !canIssue}
+            >
+              {submitting ? "Issuing…" : "Issue invoice"}
+            </Button>
+          </div>
+        </div>
       </form>
     </div>
   );
@@ -541,7 +985,8 @@ function CustomField({
           onChange={(event) => onChange(event.target.value)}
           placeholder={field.placeholder}
           rows={3}
-          className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+          required={field.required}
         />
       </Field>
     );
@@ -554,7 +999,8 @@ function CustomField({
           id={field.key}
           value={typeof value === "string" ? value : ""}
           onChange={(event) => onChange(event.target.value)}
-          className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-11 w-full rounded-md border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+          required={field.required}
         >
           <option value="">Select…</option>
           {(field.options ?? []).map((option) => (
@@ -573,7 +1019,7 @@ function CustomField({
       <Field label={label} hint={field.helpText} required={field.required}>
         <div className="space-y-1.5 rounded-md border border-input bg-background p-2.5">
           {(field.options ?? []).map((option) => (
-            <label key={option} className="flex items-center gap-2 text-sm">
+            <label key={option} className="flex min-h-11 items-center gap-2 text-sm">
               <input
                 type="checkbox"
                 checked={selected.includes(option)}

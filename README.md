@@ -94,7 +94,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 | View platform audit log | ✓ | — | — |
 | Manage users in a company | ✓ | ✓ | — |
 | Configure company settings, forms, templates | ✓ | ✓ | — |
-| Void / delete invoices | ✓ | ✓ | — |
+| Void invoices | ✓ | ✓ | — |
 | Create invoices, customers, products¹ | ✓ | ✓ | create invoices |
 | Read invoices / settings | ✓ | ✓ | ✓ |
 

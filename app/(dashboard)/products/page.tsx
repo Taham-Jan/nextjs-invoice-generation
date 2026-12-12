@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { Pagination } from "@/components/shared/pagination";
 import { EmptyState } from "@/components/shared/empty-state";
+import { QueryError } from "@/components/shared/query-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, FormError } from "@/components/shared/field";
@@ -245,7 +246,14 @@ export default function ProductsPage() {
         </label>
       </div>
 
-      <DataTable
+      {query.isError && !query.data ? (
+        <QueryError
+          title="Products couldn't be loaded"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      ) : <DataTable
         columns={columns}
         rows={query.data?.products ?? []}
         getRowId={(product) => product._id}
@@ -299,7 +307,7 @@ export default function ProductsPage() {
               )
             : undefined
         }
-      />
+      />}
 
       {query.data ? (
         <Pagination

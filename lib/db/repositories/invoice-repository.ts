@@ -1,6 +1,7 @@
 import Invoice, { type IInvoice } from "@/lib/db/models/invoice";
 import Customer from "@/lib/db/models/customer";
 import Product from "@/lib/db/models/product";
+import { roundToDecimals } from "@/lib/utils/currency";
 import { Types } from "mongoose";
 
 export interface InvoiceFilters {
@@ -104,13 +105,13 @@ export interface TenantStats {
 export async function getTenantStats(tenantId: string): Promise<TenantStats> {
   const tenantObjectId = new Types.ObjectId(tenantId);
   const startOfMonth = new Date();
-  startOfMonth.setDate(1);
-  startOfMonth.setHours(0, 0, 0, 0);
+  startOfMonth.setUTCDate(1);
+  startOfMonth.setUTCHours(0, 0, 0, 0);
 
   const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
-  sixMonthsAgo.setDate(1);
-  sixMonthsAgo.setHours(0, 0, 0, 0);
+  sixMonthsAgo.setUTCMonth(sixMonthsAgo.getUTCMonth() - 5);
+  sixMonthsAgo.setUTCDate(1);
+  sixMonthsAgo.setUTCHours(0, 0, 0, 0);
 
   const [invoiceCount, issuedAgg, voidCount, customerCount, productCount, monthlyAgg] =
     await Promise.all([
@@ -167,14 +168,14 @@ export async function getTenantStats(tenantId: string): Promise<TenantStats> {
     invoiceCount,
     issuedCount: issued?.issued ?? 0,
     voidCount,
-    revenue: issued?.revenue ?? 0,
-    revenueThisMonth: issued?.monthRevenue ?? 0,
+    revenue: roundToDecimals(issued?.revenue ?? 0),
+    revenueThisMonth: roundToDecimals(issued?.monthRevenue ?? 0),
     invoiceCountThisMonth: issued?.monthCount ?? 0,
     customerCount,
     productCount,
     monthly: monthlyAgg.map((row) => ({
       month: `${row._id.year}-${String(row._id.month).padStart(2, "0")}`,
-      total: row.total,
+      total: roundToDecimals(row.total),
       count: row.count,
     })),
   };

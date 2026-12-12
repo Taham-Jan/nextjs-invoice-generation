@@ -159,16 +159,32 @@ export async function rotateSession(
     lastUsedAt: new Date(),
   });
 
-  await Session.updateOne(
-    { _id: existing._id },
+  const rotation = await Session.findOneAndUpdate(
+    {
+      _id: existing._id,
+      refreshTokenHash: hash,
+      revokedAt: null,
+      expiresAt: { $gt: now },
+      absoluteExpiresAt: { $gt: now },
+    },
     {
       $set: {
         revokedAt: now,
         revokedReason: "rotated",
         replacedBy: nextSession._id,
       },
-    }
+    },
+    { returnDocument: "after" }
   );
+
+  if (!rotation) {
+    // Another refresh consumed this token after our initial read. Remove this
+    // request's unused replacement, then revoke the family as token reuse.
+    await Session.deleteOne({ _id: nextSession._id });
+    await revokeFamily(existing.familyId, "refresh_token_reuse_detected");
+    return { status: "reused" };
+  }
+
   await cacheDelete(sessionCacheKey(String(existing._id)));
 
   return {

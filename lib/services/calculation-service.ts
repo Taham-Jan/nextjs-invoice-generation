@@ -17,14 +17,16 @@ export function calculateLineItem(
   rate: number,
   gstPercent: number
 ): LineItemCalculation {
-  const valueExcludingTax = quantity * rate;
-  const salesTax = valueExcludingTax * (gstPercent / 100);
-  const valueIncludingTax = valueExcludingTax + salesTax;
+  // Round the net line amount first, then derive tax from it. This keeps
+  // `valueExcludingTax + salesTax === valueIncludingTax` exactly at 2dp,
+  // which is what printed invoices and stored totals must satisfy.
+  const valueExcludingTax = roundToDecimals(quantity * rate);
+  const salesTax = roundToDecimals(valueExcludingTax * (gstPercent / 100));
 
   return {
-    valueExcludingTax: roundToDecimals(valueExcludingTax),
-    salesTax: roundToDecimals(salesTax),
-    valueIncludingTax: roundToDecimals(valueIncludingTax),
+    valueExcludingTax,
+    salesTax,
+    valueIncludingTax: roundToDecimals(valueExcludingTax + salesTax),
   };
 }
 

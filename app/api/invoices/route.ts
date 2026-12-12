@@ -4,10 +4,19 @@ import { findAllInvoices } from "@/lib/db/repositories/invoice-repository";
 import { createInvoice } from "@/lib/services/invoice-service";
 import { createInvoiceSchema } from "@/lib/validations/entities-schema";
 import { requireTenantId } from "@/lib/auth/context";
-import { parseDateInput } from "@/lib/utils/date";
+import { endOfDayUtc, isValidDate, parseDateInput } from "@/lib/utils/date";
 import { ValidationError } from "@/lib/errors/api-errors";
 import { writeAudit } from "@/lib/services/audit-service";
 import { clientIp } from "@/lib/redis/rate-limit";
+
+function parseFilterDate(field: string, raw: string | null): Date | undefined {
+  if (!raw) return undefined;
+  const parsed = parseDateInput(raw);
+  if (!isValidDate(parsed)) {
+    throw new ValidationError(`Invalid ${field}`, [{ field, message: "Invalid date" }]);
+  }
+  return parsed;
+}
 
 export const GET = createApiHandler({
   permission: "invoice:read",
@@ -16,18 +25,24 @@ export const GET = createApiHandler({
   handler: async ({ request, principal }) => {
     const tenantId = requireTenantId(principal);
     const params = request.nextUrl.searchParams;
-
-    const startDate = params.get("startDate");
-    const endDate = params.get("endDate");
     const status = params.get("status");
+
+    const startDate = parseFilterDate("startDate", params.get("startDate"));
+    const endDate = parseFilterDate("endDate", params.get("endDate"));
+
+    if (startDate && endDate && startDate.getTime() > endDate.getTime()) {
+      throw new ValidationError("The start date must be on or before the end date", [
+        { field: "startDate", message: "Start date is after end date" },
+      ]);
+    }
 
     const result = await findAllInvoices(
       tenantId,
       {
         customerId: params.get("customerId") ?? undefined,
         status: status === "issued" || status === "void" ? status : undefined,
-        startDate: startDate ? new Date(startDate) : undefined,
-        endDate: endDate ? new Date(endDate) : undefined,
+        startDate,
+        endDate: endDate ? endOfDayUtc(endDate) : undefined,
         search: params.get("search") ?? undefined,
       },
       {
@@ -70,6 +85,11 @@ export const POST = createApiHandler({
       if (Number.isNaN(dueDate.getTime())) {
         throw new ValidationError("Invalid due date", [
           { field: "dueDate", message: "Invalid date" },
+        ]);
+      }
+      if (dueDate.getTime() < invoiceDate.getTime()) {
+        throw new ValidationError("The due date cannot be before the invoice date", [
+          { field: "dueDate", message: "Due date is before the invoice date" },
         ]);
       }
     }

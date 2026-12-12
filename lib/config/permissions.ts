@@ -31,7 +31,6 @@ export const PERMISSIONS = [
   "invoice:read",
   "invoice:create",
   "invoice:void",
-  "invoice:delete",
   // Configuration
   "settings:read",
   "settings:write",
@@ -62,7 +61,6 @@ const COMPANY_ADMIN: Permission[] = [
   "product:write",
   "product:delete",
   "invoice:void",
-  "invoice:delete",
   "user:read",
   "user:create",
   "user:update",

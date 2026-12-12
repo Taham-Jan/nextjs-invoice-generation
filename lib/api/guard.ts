@@ -1,4 +1,5 @@
 import { type NextRequest, type NextResponse } from "next/server";
+import { createHash } from "crypto";
 import connectDB from "@/lib/db/connection";
 import { ApiError, ForbiddenError, RateLimitError, ValidationError } from "@/lib/errors/api-errors";
 import { getRequestId, logger } from "@/lib/logger";
@@ -66,7 +67,12 @@ export function createApiHandler<P = Record<string, string>>(
 
       let limit;
       if (options.rateLimit) {
-        limit = await consumeRateLimit(options.rateLimit, `${principal.userId}:${request.url}`);
+        // Key on the route path, not the full URL: a query string must not let
+        // a caller mint fresh limiter buckets and bypass throttling.
+        limit = await consumeRateLimit(
+          options.rateLimit,
+          `${principal.userId}:${request.method}:${request.nextUrl.pathname}`
+        );
         if (!limit.allowed) {
           throw new RateLimitError(undefined, limit.retryAfterSeconds);
         }
@@ -83,7 +89,16 @@ export function createApiHandler<P = Record<string, string>>(
         if (!key || key.length < 8 || key.length > 200) {
           throw new ValidationError("A valid Idempotency-Key header is required");
         }
-        const result = await runIdempotent(`${principal.userId}:${request.nextUrl.pathname}:${key}`, execute);
+        const body = await request.clone().arrayBuffer();
+        const fingerprint = createHash("sha256")
+          .update(request.headers.get("content-type") ?? "")
+          .update(Buffer.from(body))
+          .digest("hex");
+        const result = await runIdempotent(
+          `${principal.userId}:${request.nextUrl.pathname}:${key}`,
+          fingerprint,
+          execute
+        );
         response = result.response;
       } else {
         response = await execute();

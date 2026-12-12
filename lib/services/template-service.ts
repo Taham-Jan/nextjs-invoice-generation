@@ -69,6 +69,10 @@ export async function saveInvoiceTemplate(input: {
   theme: TemplateTheme;
   createdBy: string;
 }): Promise<ActiveTemplate> {
+  const theme = {
+    ...input.theme,
+    fontFamily: DEFAULT_TEMPLATE_THEME.fontFamily,
+  };
   const latest = await DocumentTemplate.findOne({ tenantId: input.tenantId, key: "invoice" })
     .sort({ version: -1 })
     .select("version")
@@ -87,7 +91,7 @@ export async function saveInvoiceTemplate(input: {
     name: input.name,
     html: input.html,
     css: input.css,
-    theme: input.theme,
+    theme,
     isActive: true,
     createdBy: input.createdBy,
   });
@@ -100,7 +104,7 @@ export async function saveInvoiceTemplate(input: {
     name: document.name,
     html: document.html,
     css: document.css,
-    theme: document.theme,
+    theme,
     isDefault: false,
   };
 }
@@ -168,10 +172,13 @@ export function renderTemplate(template: string, context: RenderContext): string
           rendered = rendered.replace(/\{\{item\.([a-zA-Z0-9_.]+)\}\}/g, (_m, path: string) =>
             stringify(lookup({ item }, `item.${path}`))
           );
-          rendered = rendered.replace(/\{\{#if item\.([a-zA-Z0-9_.]+)\}\}([\s\S]*?)\{\{\/if\}\}/g, (_m, path: string, content: string) => {
-            const value = lookup({ item }, `item.${path}`);
-            return value ? content : "";
-          });
+          rendered = rendered.replace(
+            /\{\{#if item\.([a-zA-Z0-9_.]+)\}\}([\s\S]*?)\{\{\/if\}\}/g,
+            (_m, path: string, content: string) => {
+              const value = lookup({ item }, `item.${path}`);
+              return value ? content : "";
+            }
+          );
           return rendered;
         })
         .join("");
@@ -180,13 +187,16 @@ export function renderTemplate(template: string, context: RenderContext): string
 
   // Conditionals (repeat a few times to handle nesting in authored markup)
   for (let i = 0; i < 5; i += 1) {
-    const next = output.replace(/\{\{#if ([a-zA-Z0-9_.]+)\}\}([\s\S]*?)\{\{\/if\}\}/g, (_m, path: string, content: string) => {
-      const value = lookup(context, path);
-      const truthy = Array.isArray(value)
-        ? value.length > 0
-        : value !== null && value !== undefined && value !== "" && value !== false;
-      return truthy ? content : "";
-    });
+    const next = output.replace(
+      /\{\{#if ([a-zA-Z0-9_.]+)\}\}([\s\S]*?)\{\{\/if\}\}/g,
+      (_m, path: string, content: string) => {
+        const value = lookup(context, path);
+        const truthy = Array.isArray(value)
+          ? value.length > 0
+          : value !== null && value !== undefined && value !== "" && value !== false;
+        return truthy ? content : "";
+      }
+    );
     if (next === output) break;
     output = next;
   }
@@ -205,10 +215,7 @@ export interface RenderedDocument {
   theme: TemplateTheme;
 }
 
-export function renderDocument(
-  template: ActiveTemplate,
-  context: RenderContext
-): RenderedDocument {
+export function renderDocument(template: ActiveTemplate, context: RenderContext): RenderedDocument {
   const rendered = renderTemplate(template.html, context);
   return {
     html: sanitizeHtml(rendered),
@@ -217,7 +224,11 @@ export function renderDocument(
   };
 }
 
-export function formSnapshot(form: { version: number; name: string; definition: InvoiceFormDefinition }) {
+export function formSnapshot(form: {
+  version: number;
+  name: string;
+  definition: InvoiceFormDefinition;
+}) {
   return {
     version: form.version,
     name: form.name,

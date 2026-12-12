@@ -3,7 +3,21 @@ import { verifyAccessToken } from "@/lib/auth/jwt";
 import { ACCESS_COOKIE, CSRF_COOKIE, createCsrfToken, parseCookies } from "@/lib/auth/cookies";
 
 const PUBLIC_PATHS = ["/login"];
+const TENANT_PREFIXES = [
+  "/invoices",
+  "/customers",
+  "/products",
+  "/users",
+  "/audit",
+  "/settings",
+];
 const STATIC_PREFIXES = ["/_next", "/favicon.ico", "/robots.txt", "/sitemap.xml"];
+
+function isTenantPath(pathname: string): boolean {
+  return TENANT_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
 
 function isStatic(pathname: string): boolean {
   return (
@@ -90,6 +104,10 @@ export async function proxy(request: NextRequest) {
     }
     if (claims && pathname.startsWith("/admin") && claims.role !== "super_admin") {
       return NextResponse.redirect(new URL("/", request.url));
+    }
+    // A platform-only admin has no workspace, so tenant pages cannot load data.
+    if (claims && !claims.tid && isTenantPath(pathname)) {
+      return NextResponse.redirect(new URL("/admin", request.url));
     }
   }
 

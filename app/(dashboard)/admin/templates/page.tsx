@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, LayoutTemplate } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { TemplateEditor, type TemplateEditorValue } from "@/components/settings/template-editor";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { LoadingPanel, QueryError } from "@/components/shared/query-state";
 import { useSession } from "@/components/providers/session-provider";
 import { apiClient } from "@/lib/api/client";
 import type { ActiveTemplate } from "@/lib/services/template-service";
@@ -53,11 +53,16 @@ export default function AdminTemplatePage() {
         description="This template applies to every workspace that has not published its own. Saving creates a new platform version."
       />
 
-      {query.isLoading || !data ? (
-        <div className="rounded-xl border bg-card py-16">
-          <LoadingSpinner text="Loading platform template…" />
-        </div>
-      ) : (
+      {query.isLoading ? (
+        <LoadingPanel label="Loading platform template…" rows={4} />
+      ) : query.isError && !data ? (
+        <QueryError
+          title="Couldn't load the platform template"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      ) : data ? (
         <>
           <TemplateEditor
             key={data.template.id ?? data.template.version}
@@ -107,6 +112,8 @@ export default function AdminTemplatePage() {
             </div>
           </section>
         </>
+      ) : (
+        <QueryError title="No template returned" />
       )}
     </div>
   );

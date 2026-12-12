@@ -66,8 +66,7 @@ class ApiClient {
         const isAuthPath =
           url.includes("/auth/login") ||
           url.includes("/auth/refresh") ||
-          url.includes("/auth/logout") ||
-          url.includes("/auth/session");
+          url.includes("/auth/logout");
 
         if (status === 401 && original && !original._retried && !isAuthPath) {
           original._retried = true;
@@ -145,11 +144,12 @@ class ApiClient {
     return response.data.data;
   }
 
-  async postIdempotent<T>(url: string, data?: unknown): Promise<T> {
-    const key =
+  async postIdempotent<T>(url: string, data?: unknown, idempotencyKey?: string): Promise<T> {
+    const key = idempotencyKey ?? (
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    );
     const response = await this.client.post<ApiSuccessResponse<T>>(url, data, {
       headers: { "Idempotency-Key": key },
     });

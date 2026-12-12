@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/shared/page-header";
 import { FormDesigner } from "@/components/settings/form-designer";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { LoadingPanel, QueryError } from "@/components/shared/query-state";
 import { useSession } from "@/components/providers/session-provider";
 import { apiClient } from "@/lib/api/client";
 import type { InvoiceFormDefinition } from "@/lib/config/forms";
@@ -46,11 +46,16 @@ export default function InvoiceFormSettingsPage() {
         description="Control which fields appear on new invoices, their labels, sections, and safe validation rules."
       />
 
-      {query.isLoading || !data ? (
-        <div className="rounded-xl border bg-card py-16">
-          <LoadingSpinner text="Loading form definition…" />
-        </div>
-      ) : (
+      {query.isLoading ? (
+        <LoadingPanel label="Loading form definition…" rows={4} />
+      ) : query.isError && !data ? (
+        <QueryError
+          title="Couldn't load the invoice form"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      ) : data ? (
         <FormDesigner
           key={data.form.id ?? "default"}
           initial={data.form.definition}
@@ -58,6 +63,8 @@ export default function InvoiceFormSettingsPage() {
           onSave={save}
           readOnly={!can("form:write")}
         />
+      ) : (
+        <QueryError title="No form definition returned" />
       )}
     </div>
   );

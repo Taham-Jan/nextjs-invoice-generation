@@ -2,8 +2,9 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { FileText, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { CheckCircle2, FileText, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FormError } from "@/components/shared/field";
@@ -19,10 +20,12 @@ function safeNext(value: string | null): string {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const signedOut = searchParams.get("signedOut") === "1";
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -30,6 +33,8 @@ function LoginForm() {
     setSubmitting(true);
     try {
       await apiClient.post("/auth/login", { email, password });
+      // Drop any session/API cache from a previous user before navigating.
+      queryClient.clear();
       router.replace(safeNext(searchParams.get("next")));
       router.refresh();
     } catch (err) {
@@ -42,6 +47,15 @@ function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="space-y-5" noValidate>
+      {signedOut ? (
+        <div
+          className="flex items-start gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-800 dark:text-emerald-300"
+          role="status"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>You have been signed out securely.</span>
+        </div>
+      ) : null}
       <div className="space-y-2">
         <Field label="Work email" htmlFor="email" required>
           <div className="relative">

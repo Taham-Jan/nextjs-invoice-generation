@@ -24,7 +24,7 @@ export function Field({
       {label ? (
         <label
           htmlFor={htmlFor}
-          className="flex items-center gap-1 text-xs font-semibold text-foreground"
+          className="flex items-center gap-1 text-[length:var(--type-label-size)] font-semibold text-foreground"
         >
           {label}
           {required ? (

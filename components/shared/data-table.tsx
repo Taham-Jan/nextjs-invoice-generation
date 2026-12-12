@@ -9,7 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 export interface Column<T> {
@@ -41,8 +41,52 @@ export function DataTable<T>({
 }) {
   if (isLoading) {
     return (
-      <div className="rounded-xl border bg-card py-16">
-        <LoadingSpinner text="Loading records…" />
+      <div className="overflow-hidden rounded-xl border bg-card" aria-busy="true">
+        <span className="sr-only" role="status">Loading records…</span>
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/40 hover:bg-muted/40">
+                {columns.map((column) => (
+                  <TableHead
+                    key={column.key}
+                    className={cn(
+                      "whitespace-nowrap text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
+                      column.align === "right" && "text-right",
+                      column.align === "center" && "text-center",
+                      column.className
+                    )}
+                  >
+                    {column.header}
+                  </TableHead>
+                ))}
+                {actions ? <TableHead className="w-12" /> : null}
+              </TableRow>
+            </TableHeader>
+            <TableBody aria-hidden="true">
+              {Array.from({ length: 5 }).map((_, rowIndex) => (
+                <TableRow key={rowIndex}>
+                  {columns.map((column, columnIndex) => (
+                    <TableCell key={column.key}>
+                      <Skeleton
+                        className={cn(
+                          "h-4",
+                          columnIndex === 0 ? "w-36 max-w-full" : "w-20 max-w-full",
+                          column.align === "right" && "ml-auto"
+                        )}
+                      />
+                    </TableCell>
+                  ))}
+                  {actions ? (
+                    <TableCell>
+                      <Skeleton className="ml-auto h-8 w-8 rounded-md" />
+                    </TableCell>
+                  ) : null}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
     );
   }
@@ -78,8 +122,20 @@ export function DataTable<T>({
               <TableRow
                 key={getRowId(row)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
+                onKeyDown={
+                  onRowClick
+                    ? (event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onRowClick(row);
+                        }
+                      }
+                    : undefined
+                }
+                tabIndex={onRowClick ? 0 : undefined}
                 className={cn(
-                  onRowClick && "cursor-pointer",
+                  onRowClick &&
+                    "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                   "transition-colors hover:bg-muted/40"
                 )}
               >

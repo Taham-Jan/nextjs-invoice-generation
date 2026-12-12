@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, LayoutTemplate } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { TemplateEditor, type TemplateEditorValue } from "@/components/settings/template-editor";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { LoadingPanel, QueryError } from "@/components/shared/query-state";
 import { useSession } from "@/components/providers/session-provider";
 import { apiClient } from "@/lib/api/client";
 import type { ActiveTemplate } from "@/lib/services/template-service";
@@ -50,11 +50,16 @@ export default function InvoiceTemplatePage() {
         description="Control the HTML document used for this workspace's invoices. Each save creates a new version; issued invoices keep the template they were created with."
       />
 
-      {query.isLoading || !data ? (
-        <div className="rounded-xl border bg-card py-16">
-          <LoadingSpinner text="Loading template…" />
-        </div>
-      ) : (
+      {query.isLoading ? (
+        <LoadingPanel label="Loading template…" rows={4} />
+      ) : query.isError && !data ? (
+        <QueryError
+          title="Couldn't load the invoice template"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      ) : data ? (
         <>
           <TemplateEditor
             key={data.template.id ?? data.template.version}
@@ -104,6 +109,8 @@ export default function InvoiceTemplatePage() {
             </div>
           </section>
         </>
+      ) : (
+        <QueryError title="No template returned" />
       )}
     </div>
   );

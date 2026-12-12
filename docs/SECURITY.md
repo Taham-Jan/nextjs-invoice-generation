@@ -60,6 +60,8 @@ Unsafe methods (`POST`, `PUT`, `PATCH`, `DELETE`) require:
 
 `SameSite=Lax` cookies provide additional defence. Login and refresh also go through this guard.
 
+Logout is an intentional exception: it always clears browser cookies and attempts to revoke the caller's session even when the CSRF token is invalid, so a stale CSRF cookie or datastore outage cannot trap a user in a signed-in browser. A cross-site request can force a sign-out, but cannot access or mutate workspace data.
+
 ## Input validation & output encoding
 
 - Every request body, query string, and route parameter is validated with Zod.
@@ -85,9 +87,9 @@ Set by `proxy.ts`:
 Redis-backed limiters (`rate-limiter-flexible`) protect:
 
 - login and refresh;
-- authenticated mutations;
+- authenticated reads and mutations (including user onboarding);
 - public invoice endpoints;
-- invitation/onboarding actions.
+- template previews and password changes.
 
 Keys are salted and hashed so raw IPs and emails are not stored. **Auth paths fail closed** if Redis is unavailable: requests are rejected rather than allowed without limits. Read paths and caches **fail open** to MongoDB so a Redis outage degrades performance, not availability.
 

@@ -8,6 +8,7 @@ import { Field, FormError } from "@/components/shared/field";
 import { apiClient, ApiClientError } from "@/lib/api/client";
 import type { TemplateTheme } from "@/lib/config/templates";
 import type { RenderedDocument } from "@/lib/services/template-service";
+import { composeInvoiceDocument } from "@/lib/utils/invoice-document";
 import { cn } from "@/lib/utils";
 
 type EditorTab = "html" | "css" | "theme";
@@ -18,17 +19,6 @@ export interface TemplateEditorValue {
   html: string;
   css: string;
   theme: TemplateTheme;
-}
-
-function composeDocument(document: RenderedDocument): string {
-  const style = `<style>${document.css}</style>`;
-  if (/<html[\s>]/i.test(document.html)) {
-    if (document.html.includes("</head>")) {
-      return document.html.replace("</head>", `${style}</head>`);
-    }
-    return style + document.html;
-  }
-  return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />${style}</head><body>${document.html}</body></html>`;
 }
 
 const editorClass =
@@ -66,7 +56,7 @@ export function TemplateEditor({
     theme.accentColor !== initial.theme.accentColor ||
     theme.fontFamily !== initial.theme.fontFamily;
 
-  const srcDoc = useMemo(() => (preview ? composeDocument(preview) : ""), [preview]);
+  const srcDoc = useMemo(() => (preview ? composeInvoiceDocument(preview) : ""), [preview]);
 
   async function runPreview() {
     const request = latestRequest.current + 1;
@@ -229,17 +219,13 @@ export function TemplateEditor({
                       id="theme-primary"
                       type="color"
                       value={theme.primaryColor}
-                      onChange={(event) =>
-                        setTheme({ ...theme, primaryColor: event.target.value })
-                      }
+                      onChange={(event) => setTheme({ ...theme, primaryColor: event.target.value })}
                       disabled={readOnly}
                       className="h-10 w-12 cursor-pointer rounded-md border border-input bg-background p-1"
                     />
                     <Input
                       value={theme.primaryColor}
-                      onChange={(event) =>
-                        setTheme({ ...theme, primaryColor: event.target.value })
-                      }
+                      onChange={(event) => setTheme({ ...theme, primaryColor: event.target.value })}
                       disabled={readOnly}
                       className="font-mono text-xs"
                     />
@@ -251,40 +237,34 @@ export function TemplateEditor({
                       id="theme-accent"
                       type="color"
                       value={theme.accentColor}
-                      onChange={(event) =>
-                        setTheme({ ...theme, accentColor: event.target.value })
-                      }
+                      onChange={(event) => setTheme({ ...theme, accentColor: event.target.value })}
                       disabled={readOnly}
                       className="h-10 w-12 cursor-pointer rounded-md border border-input bg-background p-1"
                     />
                     <Input
                       value={theme.accentColor}
-                      onChange={(event) =>
-                        setTheme({ ...theme, accentColor: event.target.value })
-                      }
+                      onChange={(event) => setTheme({ ...theme, accentColor: event.target.value })}
                       disabled={readOnly}
                       className="font-mono text-xs"
                     />
                   </div>
                 </Field>
-                <Field
-                  label="Font family"
-                  htmlFor="theme-font"
-                  className="sm:col-span-2"
-                  hint="Falls back to a safe sans-serif stack in the document."
-                >
-                  <Input
-                    id="theme-font"
-                    value={theme.fontFamily}
-                    onChange={(event) => setTheme({ ...theme, fontFamily: event.target.value })}
-                    disabled={readOnly}
-                  />
-                </Field>
+                <div className="sm:col-span-2">
+                  <p className="mb-1 text-sm font-medium">Document typography</p>
+                  <div className="rounded-md border bg-muted/20 px-3 py-2.5 text-sm">
+                    <p className="mb-0 font-medium">
+                      Manrope for invoice details and financial figures
+                    </p>
+                    <p className="mb-0 mt-1 text-xs text-muted-foreground">
+                      Instrument Serif is reserved for the invoice title.
+                    </p>
+                  </div>
+                </div>
                 <p className="text-xs text-muted-foreground sm:col-span-2">
-                  Theme values are exposed as{" "}
-                  <code className="rounded bg-muted px-1">{"{{theme.primaryColor}}"}</code>,{" "}
-                  <code className="rounded bg-muted px-1">{"{{theme.accentColor}}"}</code> and{" "}
-                  <code className="rounded bg-muted px-1">{"{{theme.fontFamily}}"}</code>.
+                  Colors are available in templates as{" "}
+                  <code className="rounded bg-muted px-1">{"{{theme.primaryColor}}"}</code> and{" "}
+                  <code className="rounded bg-muted px-1">{"{{theme.accentColor}}"}</code>. Document
+                  typography stays consistent in preview and print.
                 </p>
               </div>
             ) : null}
@@ -334,9 +314,9 @@ export function TemplateEditor({
               <iframe
                 title="Template preview"
                 srcDoc={srcDoc}
-                sandbox=""
+                sandbox="allow-same-origin"
                 className={cn(
-                  "h-[22rem] rounded-md border bg-white shadow-sm transition-all",
+                  "h-[22rem] rounded-md border bg-white shadow-sm transition-shadow",
                   device === "mobile" ? "w-[22rem] max-w-full" : "w-full"
                 )}
               />

@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  brandingSettingsSchema,
+  generalSettingsSchema,
+  invoiceSettingsSchema,
+  regionalSettingsSchema,
+  taxSettingsSchema,
+} from "@/lib/config/settings";
+import { TEMPLATE_FONT_FAMILIES } from "@/lib/config/templates";
+import { formDefinitionSchema } from "@/lib/validations/form-schema";
 
 const objectId = z
   .string()
@@ -17,6 +26,38 @@ export const createTenantSchema = z.object({
   adminEmail: z.string().trim().toLowerCase().email().max(254).optional(),
   adminName: z.string().trim().min(1).max(120).optional(),
   adminPassword: z.string().min(12).max(256).optional(),
+});
+
+const onboardingOptionalSlug = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  createTenantSchema.shape.slug
+);
+
+const onboardingOptionalPassword = z.preprocess(
+  (value) => (typeof value === "string" && value === "" ? undefined : value),
+  createTenantSchema.shape.adminPassword
+);
+
+export const tenantOnboardingSchema = z.object({
+  name: createTenantSchema.shape.name,
+  slug: onboardingOptionalSlug,
+  adminName: z.string().trim().min(1).max(120),
+  adminEmail: z.string().trim().toLowerCase().email().max(254),
+  adminPassword: onboardingOptionalPassword,
+  settings: z.object({
+    general: generalSettingsSchema,
+    branding: brandingSettingsSchema,
+    regional: regionalSettingsSchema,
+    tax: taxSettingsSchema,
+    invoice: invoiceSettingsSchema,
+  }),
+  invoiceForm: formDefinitionSchema,
+  templateFontFamily: z.enum(TEMPLATE_FONT_FAMILIES),
+});
+
+/** HTTP contract: the client generates an initial secret so idempotency replay data never stores it. */
+export const tenantOnboardingRequestSchema = tenantOnboardingSchema.extend({
+  adminPassword: z.string().min(12).max(256),
 });
 
 export const updateTenantSchema = z.object({

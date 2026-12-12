@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/shared/page-header";
 import { SettingsPanel } from "@/components/settings/settings-panel";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { LoadingPanel, QueryError } from "@/components/shared/query-state";
 import { useSession } from "@/components/providers/session-provider";
 import apiClient from "@/lib/api/client";
 import type { PlatformSettings } from "@/lib/config/settings";
@@ -25,17 +25,24 @@ export default function SettingsPage() {
         description={`Resolve company details, branding, tax, and invoice rules. Sections you do not override inherit from the ${session?.app.name ?? "platform"} defaults.`}
       />
 
-      {query.isLoading || !query.data ? (
-        <div className="rounded-xl border bg-card py-16">
-          <LoadingSpinner text="Loading settings…" />
-        </div>
-      ) : (
+      {query.isLoading ? (
+        <LoadingPanel label="Loading settings…" rows={4} />
+      ) : query.isError && !query.data ? (
+        <QueryError
+          title="Couldn't load workspace settings"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      ) : query.data ? (
         <SettingsPanel
           settings={query.data.settings}
           overriddenSections={query.data.overriddenSections}
           scope="tenant"
           readOnly={!can("settings:write")}
         />
+      ) : (
+        <QueryError title="No settings returned" />
       )}
     </div>
   );

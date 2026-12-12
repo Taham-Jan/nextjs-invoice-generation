@@ -1,7 +1,8 @@
 import type { IInvoice } from "@/lib/db/models/invoice";
 import type { PlatformSettings } from "@/lib/config/settings";
-import { formatDateForSettings, formatMoney } from "@/lib/utils/format";
+import { formatCalendarDate, formatMoney } from "@/lib/utils/format";
 import { escapeHtml } from "@/lib/security/sanitize";
+import { DEFAULT_TEMPLATE_THEME } from "@/lib/config/templates";
 
 export function buildInvoiceRenderContext(
   invoice: Pick<
@@ -28,7 +29,7 @@ export function buildInvoiceRenderContext(
     theme: {
       primaryColor: settings.branding.primaryColor,
       accentColor: settings.branding.accentColor,
-      fontFamily: "Inter, Arial, Helvetica, sans-serif",
+      fontFamily: DEFAULT_TEMPLATE_THEME.fontFamily,
     },
     seller: {
       name: escapeHtml(settings.general.legalName || settings.general.appName),
@@ -52,8 +53,8 @@ export function buildInvoiceRenderContext(
     },
     invoice: {
       number: escapeHtml(invoice.formattedNumber || String(invoice.invoiceNumber)),
-      date: formatDateForSettings(invoice.invoiceDate, regional),
-      dueDate: invoice.dueDate ? formatDateForSettings(invoice.dueDate, regional) : "",
+      date: formatCalendarDate(invoice.invoiceDate, regional),
+      dueDate: invoice.dueDate ? formatCalendarDate(invoice.dueDate, regional) : "",
       notes: escapeHtml(invoice.notes ?? ""),
       terms: escapeHtml(invoice.terms ?? ""),
       subtotal: money(invoice.subtotal),
@@ -91,7 +92,7 @@ export function buildSampleInvoiceContext(settings: PlatformSettings): Record<st
     theme: {
       primaryColor: settings.branding.primaryColor,
       accentColor: settings.branding.accentColor,
-      fontFamily: "Inter, Arial, Helvetica, sans-serif",
+      fontFamily: DEFAULT_TEMPLATE_THEME.fontFamily,
     },
     seller: {
       name: escapeHtml(settings.general.legalName || settings.general.appName),
@@ -115,8 +116,11 @@ export function buildSampleInvoiceContext(settings: PlatformSettings): Record<st
     },
     invoice: {
       number: `${settings.invoice.prefix}${"1".padStart(settings.invoice.padding, "0")}`,
-      date: formatDateForSettings(new Date(), regional),
-      dueDate: formatDateForSettings(new Date(Date.now() + settings.invoice.dueDays * 86400000), regional),
+      date: formatCalendarDate(new Date(), regional),
+      dueDate: formatCalendarDate(
+        new Date(Date.now() + settings.invoice.dueDays * 86400000),
+        regional
+      ),
       notes: settings.invoice.notes,
       terms: settings.invoice.terms,
       subtotal: money(1000),

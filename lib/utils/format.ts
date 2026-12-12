@@ -23,6 +23,28 @@ export function formatDateForSettings(date: Date | string, regional: RegionalSet
   const day = String(d.getDate()).padStart(2, "0");
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const year = d.getFullYear();
+  return joinDateParts(day, month, year, regional);
+}
+
+/**
+ * Format a calendar date (invoice date, due date). These are stored at UTC
+ * midnight, so UTC getters keep the rendered day stable across timezones.
+ */
+export function formatCalendarDate(date: Date | string, regional: RegionalSettings): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  if (Number.isNaN(d.getTime())) return "";
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const year = d.getUTCFullYear();
+  return joinDateParts(day, month, year, regional);
+}
+
+function joinDateParts(
+  day: string,
+  month: string,
+  year: number,
+  regional: RegionalSettings
+): string {
   switch (regional.dateFormat) {
     case "MM/DD/YYYY":
       return `${month}/${day}/${year}`;
@@ -34,7 +56,7 @@ export function formatDateForSettings(date: Date | string, regional: RegionalSet
 }
 
 export function formatDateForInput(date: Date | string, regional: RegionalSettings): string {
-  return formatDateForSettings(date, regional);
+  return formatCalendarDate(date, regional);
 }
 
 export function brandColor(settings: PlatformSettings): string {

@@ -28,7 +28,7 @@ import type {
 
 export default function DashboardPage() {
   const { session, can } = useSession();
-  const { money, moneyWithSymbol, date } = useFormat();
+  const { money, moneyWithSymbol, dateOnly } = useFormat();
   const isSuperAdmin = session?.user.role === "super_admin";
   const hasTenant = Boolean(session?.user.tenantId);
 
@@ -74,7 +74,7 @@ export default function DashboardPage() {
     {
       key: "date",
       header: "Date",
-      render: (invoice) => <span className="text-muted-foreground">{date(invoice.invoiceDate)}</span>,
+      render: (invoice) => <span className="text-muted-foreground">{dateOnly(invoice.invoiceDate)}</span>,
     },
     {
       key: "total",
@@ -227,7 +227,7 @@ export default function DashboardPage() {
                 <div key={month.month} className="group flex flex-1 flex-col items-center gap-2">
                   <div className="flex w-full flex-1 items-end">
                     <div
-                      className="w-full rounded-t-md bg-gradient-to-t from-emerald-700/70 to-emerald-400 transition-all duration-300 group-hover:from-emerald-700 group-hover:to-emerald-300"
+                      className="w-full rounded-t-md bg-gradient-to-t from-emerald-700/70 to-emerald-400 transition-[height] duration-300 ease-out group-hover:from-emerald-700 group-hover:to-emerald-300"
                       style={{ height: `${height}%` }}
                       title={`${month.month}: ${money(month.total)}`}
                     />

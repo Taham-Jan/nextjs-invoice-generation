@@ -4,15 +4,17 @@ export interface TemplateTheme {
   fontFamily: string;
 }
 
+export const TEMPLATE_FONT_FAMILIES = ["Manrope, Arial, Helvetica, sans-serif"] as const;
+
 export const DEFAULT_TEMPLATE_THEME: TemplateTheme = {
   primaryColor: "#047857",
   accentColor: "#d97706",
-  fontFamily: "Inter, Arial, Helvetica, sans-serif",
+  fontFamily: "Manrope, Arial, Helvetica, sans-serif",
 };
 
 export const DEFAULT_INVOICE_TEMPLATE = `<!doctype html>
 <html>
-<body style="margin: 0; padding: 0; font-family: {{theme.fontFamily}}; color: #0f172a; background-color: #ffffff;">
+<body class="invoice-document" style="margin: 0; padding: 0; font-family: {{theme.fontFamily}}; font-variant-numeric: lining-nums tabular-nums; color: #0f172a; background-color: #ffffff;">
   <div style="padding: 32px; max-width: 800px; margin: 0 auto;">
     <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin-bottom: 24px;">
       <tr>
@@ -23,8 +25,8 @@ export const DEFAULT_INVOICE_TEMPLATE = `<!doctype html>
           {{#if seller.phone}}<div style="font-size: 12px; color: #475569;">{{seller.phone}}</div>{{/if}}
         </td>
         <td style="vertical-align: top; text-align: right; width: 40%;">
-          <div style="font-size: 26px; font-weight: bold; letter-spacing: 1px; color: {{theme.primaryColor}};">INVOICE</div>
-          <div style="font-size: 13px; color: #475569; margin-top: 8px;">{{invoice.number}}</div>
+          <div class="invoice-title" style="font-size: 34px; font-weight: 400; letter-spacing: -0.025em; line-height: 1; color: {{theme.primaryColor}};">INVOICE</div>
+          <div class="invoice-number" style="font-size: 13px; font-weight: 500; color: #475569; margin-top: 10px;">{{invoice.number}}</div>
           <div style="font-size: 13px; color: #475569;">Date: {{invoice.date}}</div>
           {{#if invoice.dueDate}}<div style="font-size: 13px; color: #475569;">Due: {{invoice.dueDate}}</div>{{/if}}
         </td>
@@ -50,7 +52,7 @@ export const DEFAULT_INVOICE_TEMPLATE = `<!doctype html>
       </tr>
     </table>
 
-    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin-bottom: 16px;">
+    <table class="invoice-items" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse; margin-bottom: 16px;">
       <thead>
         <tr style="background-color: {{theme.primaryColor}}; color: #ffffff;">
           <th style="text-align: left; padding: 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">Sr</th>
@@ -69,7 +71,7 @@ export const DEFAULT_INVOICE_TEMPLATE = `<!doctype html>
           <td style="padding: 10px; font-size: 12px; text-align: right;">{{item.quantity}}</td>
           <td style="padding: 10px; font-size: 12px; text-align: right;">{{item.rate}}</td>
           <td style="padding: 10px; font-size: 12px; text-align: right;">{{item.tax}}</td>
-          <td style="padding: 10px; font-size: 12px; text-align: right; font-weight: bold;">{{item.total}}</td>
+          <td class="invoice-amount" style="padding: 10px; font-size: 12px; text-align: right; font-weight: 500;">{{item.total}}</td>
         </tr>
         {{/items}}
       </tbody>
@@ -98,8 +100,8 @@ export const DEFAULT_INVOICE_TEMPLATE = `<!doctype html>
               <td style="padding: 6px 0; font-size: 12px; text-align: right;">{{currency.symbol}} {{invoice.totalTax}}</td>
             </tr>
             <tr>
-              <td style="padding: 10px 0; font-size: 14px; font-weight: bold; border-top: 2px solid {{theme.primaryColor}};">Total</td>
-              <td style="padding: 10px 0; font-size: 14px; font-weight: bold; text-align: right; border-top: 2px solid {{theme.primaryColor}};">{{currency.symbol}} {{invoice.grandTotal}}</td>
+              <td class="invoice-total" style="padding: 10px 0; font-size: 14px; font-weight: bold; border-top: 2px solid {{theme.primaryColor}};">Total</td>
+              <td class="invoice-total" style="padding: 10px 0; font-size: 14px; font-weight: bold; text-align: right; border-top: 2px solid {{theme.primaryColor}};">{{currency.symbol}} {{invoice.grandTotal}}</td>
             </tr>
           </table>
         </td>

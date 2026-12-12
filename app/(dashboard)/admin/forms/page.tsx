@@ -3,11 +3,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/shared/page-header";
 import { FormDesigner } from "@/components/settings/form-designer";
-import { LoadingSpinner } from "@/components/ui/loading-spinner";
+import { LoadingPanel, QueryError } from "@/components/shared/query-state";
 import { useSession } from "@/components/providers/session-provider";
-import { apiClient } from "@/lib/api/client";
+import { ApiClientError, apiClient } from "@/lib/api/client";
 import type { InvoiceFormDefinition } from "@/lib/config/forms";
+import { formDefinitionSchema } from "@/lib/validations/form-schema";
 import { useToast } from "@/hooks/use-toast";
+import { z } from "zod";
 
 interface FormResponse {
   form: {
@@ -20,6 +22,25 @@ interface FormResponse {
   versions: Array<{ _id: string; version: number; name: string; isActive: boolean; createdAt: string }>;
 }
 
+const formResponseSchema = z.object({
+  form: z.object({
+    id: z.string().nullable(),
+    version: z.number().int().positive(),
+    name: z.string().min(1),
+    definition: formDefinitionSchema,
+    isDefault: z.boolean(),
+  }),
+  versions: z.array(
+    z.object({
+      _id: z.string(),
+      version: z.number().int().positive(),
+      name: z.string(),
+      isActive: z.boolean(),
+      createdAt: z.string(),
+    })
+  ),
+});
+
 export default function AdminFormSettingsPage() {
   const { can } = useSession();
   const { toast } = useToast();
@@ -27,7 +48,17 @@ export default function AdminFormSettingsPage() {
 
   const query = useQuery({
     queryKey: ["form", "invoice", "platform"],
-    queryFn: () => apiClient.get<FormResponse>("/admin/forms/invoice"),
+    queryFn: async () => {
+      const response = await apiClient.get<unknown>("/admin/forms/invoice");
+      const parsed = formResponseSchema.safeParse(response);
+      if (!parsed.success) {
+        throw new ApiClientError(
+          "The platform form response was incomplete. Please retry or contact support.",
+          "INVALID_RESPONSE"
+        );
+      }
+      return parsed.data satisfies FormResponse;
+    },
   });
 
   async function save(input: { name: string; definition: InvoiceFormDefinition }) {
@@ -49,11 +80,16 @@ export default function AdminFormSettingsPage() {
         description="This form definition is the baseline for all workspaces. Companies may override it unless you lock fields via policy later."
       />
 
-      {query.isLoading || !data ? (
-        <div className="rounded-xl border bg-card py-16">
-          <LoadingSpinner text="Loading platform form…" />
-        </div>
-      ) : (
+      {query.isLoading ? (
+        <LoadingPanel label="Loading platform form…" rows={4} />
+      ) : query.isError ? (
+        <QueryError
+          title="Couldn't load the platform form"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      ) : data ? (
         <FormDesigner
           key={data.form.id ?? "default"}
           initial={data.form.definition}
@@ -61,6 +97,8 @@ export default function AdminFormSettingsPage() {
           onSave={save}
           readOnly={!can("platform:write")}
         />
+      ) : (
+        <QueryError title="No form definition returned" />
       )}
     </div>
   );

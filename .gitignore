@@ -40,6 +40,9 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# agent skills (installed tooling, not project source)
+/.agents/
+
 # IDE
 .vscode/
 .idea/

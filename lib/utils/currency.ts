@@ -11,9 +11,21 @@ export const formatCurrencyWithCommas = (value: number): string => {
   });
 };
 
+/**
+ * Round a monetary amount half away from zero without binary drift.
+ *
+ * `Math.round(value * 100) / 100` under-rounds values such as `1.005`
+ * (which is stored as `1.00499999...`), losing a cent. Shifting through a
+ * decimal string first (`1.005e2` -> `100.5`) restores the intended value.
+ */
 export const roundToDecimals = (value: number, decimals: number = 2): number => {
-  const multiplier = Math.pow(10, decimals);
-  return Math.round(value * multiplier) / multiplier;
+  if (!Number.isFinite(value)) return value;
+
+  const shifted = Number(`${value}e${decimals}`);
+  const scaled = Number.isFinite(shifted) ? shifted : value * 10 ** decimals;
+  const rounded = Math.sign(scaled) * Math.round(Math.abs(scaled));
+
+  return rounded / 10 ** decimals;
 };
 
 export const convertAmountToWords = (amount: number, currencyUnit = "Rupees", subUnit = "Paisa"): string => {
@@ -29,8 +41,13 @@ export const convertAmountToWords = (amount: number, currencyUnit = "Rupees", su
     return `Zero ${currencyUnit}`;
   }
 
-  const whole = Math.floor(amount);
-  const fraction = Math.round((amount - whole) * 100);
+  const minorUnits = Math.round(amount * 100);
+  const whole = Math.floor(minorUnits / 100);
+  const fraction = minorUnits % 100;
+
+  if (whole === 0 && fraction === 0) {
+    return `Zero ${currencyUnit}`;
+  }
 
   let result = "";
 

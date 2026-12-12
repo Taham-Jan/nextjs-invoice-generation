@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/page-header";
 import { DataTable, type Column } from "@/components/shared/data-table";
 import { Pagination } from "@/components/shared/pagination";
 import { EmptyState } from "@/components/shared/empty-state";
+import { QueryError } from "@/components/shared/query-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Field, FormError } from "@/components/shared/field";
@@ -220,7 +221,14 @@ export default function CustomersPage() {
         </label>
       </div>
 
-      <DataTable
+      {query.isError && !query.data ? (
+        <QueryError
+          title="Customers couldn't be loaded"
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isFetching}
+        />
+      ) : <DataTable
         columns={columns}
         rows={query.data?.customers ?? []}
         getRowId={(customer) => customer._id}
@@ -274,7 +282,7 @@ export default function CustomersPage() {
               )
             : undefined
         }
-      />
+      />}
 
       {query.data ? (
         <Pagination

@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { Ban, CircleCheck, type LucideIcon } from "lucide-react";
 
 const STATUS_STYLES: Record<string, string> = {
   active:
@@ -12,7 +13,13 @@ const STATUS_STYLES: Record<string, string> = {
   pending: "border-sky-500/20 bg-sky-500/10 text-sky-700 dark:text-sky-400",
 };
 
+const STATUS_ICONS: Partial<Record<string, LucideIcon>> = {
+  issued: CircleCheck,
+  void: Ban,
+};
+
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
+  const Icon = STATUS_ICONS[status];
   return (
     <Badge
       variant="outline"
@@ -22,7 +29,8 @@ export function StatusBadge({ status, className }: { status: string; className?:
         className
       )}
     >
-      {status}
+      {Icon ? <Icon className="mr-1 h-3 w-3" aria-hidden="true" /> : null}
+      <span>{status}</span>
     </Badge>
   );
 }

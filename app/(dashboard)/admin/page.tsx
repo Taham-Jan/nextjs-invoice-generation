@@ -32,25 +32,10 @@ import { useSession } from "@/components/providers/session-provider";
 import { apiClient, ApiClientError } from "@/lib/api/client";
 import type { Pagination as PaginationType, TenantDto } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
+import { CompanyOnboardingWizard } from "@/components/admin/company-onboarding-wizard";
 
 const inputClass =
   "flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
-
-interface CreateFormState {
-  name: string;
-  slug: string;
-  adminName: string;
-  adminEmail: string;
-  adminPassword: string;
-}
-
-const EMPTY_CREATE: CreateFormState = {
-  name: "",
-  slug: "",
-  adminName: "",
-  adminEmail: "",
-  adminPassword: "",
-};
 
 interface EditFormState {
   name: string;
@@ -69,8 +54,6 @@ export default function AdminCompaniesPage() {
   const [page, setPage] = useState(1);
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [createForm, setCreateForm] = useState<CreateFormState>(EMPTY_CREATE);
-  const [createError, setCreateError] = useState<string | null>(null);
   const [adminCredentials, setAdminCredentials] = useState<{
     email: string;
     password: string;
@@ -95,34 +78,6 @@ export default function AdminCompaniesPage() {
         page,
         limit: 10,
       }),
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (payload: CreateFormState) =>
-      apiClient.post<{
-        tenant: TenantDto;
-        admin?: { email: string; temporaryPassword: string };
-      }>("/admin/tenants", {
-        name: payload.name,
-        slug: payload.slug || undefined,
-        adminName: payload.adminName || undefined,
-        adminEmail: payload.adminEmail || undefined,
-        adminPassword: payload.adminPassword || undefined,
-      }),
-    onSuccess: (result) => {
-      toast({ title: "Company created", description: result.tenant.name });
-      if (result.admin?.temporaryPassword) {
-        setAdminCredentials({
-          email: result.admin.email,
-          password: result.admin.temporaryPassword,
-        });
-      }
-      setCreateOpen(false);
-      setCreateForm(EMPTY_CREATE);
-      void queryClient.invalidateQueries({ queryKey: ["tenants"] });
-    },
-    onError: (error) =>
-      setCreateError(error instanceof ApiClientError ? error.message : "Could not create company."),
   });
 
   const updateMutation = useMutation({
@@ -172,24 +127,6 @@ export default function AdminCompaniesPage() {
       suspendedReason: tenant.suspendedReason ?? "",
     });
     setEditError(null);
-  }
-
-  function submitCreate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setCreateError(null);
-    if (!createForm.name.trim()) {
-      setCreateError("Company name is required.");
-      return;
-    }
-    if (createForm.adminPassword && createForm.adminPassword.length < 12) {
-      setCreateError("Admin password must be at least 12 characters.");
-      return;
-    }
-    if (createForm.adminPassword && !createForm.adminEmail) {
-      setCreateError("An admin email is required when setting a password.");
-      return;
-    }
-    createMutation.mutate(createForm);
   }
 
   function submitEdit(event: React.FormEvent<HTMLFormElement>) {
@@ -378,94 +315,22 @@ export default function AdminCompaniesPage() {
         />
       ) : null}
 
-      {/* Create company */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>New company</DialogTitle>
-            <DialogDescription>
-              Creates an isolated workspace. You can optionally provision its first company admin
-              with a one-time password.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={submitCreate} className="space-y-4">
-            <Field label="Company name" htmlFor="company-name" required>
-              <Input
-                id="company-name"
-                value={createForm.name}
-                onChange={(event) => setCreateForm({ ...createForm, name: event.target.value })}
-                required
-              />
-            </Field>
-            <Field
-              label="Slug"
-              htmlFor="company-slug"
-              hint="Optional URL-safe identifier. Generated from the name if blank."
-            >
-              <Input
-                id="company-slug"
-                value={createForm.slug}
-                onChange={(event) => setCreateForm({ ...createForm, slug: event.target.value })}
-                placeholder="acme-trading"
-              />
-            </Field>
-
-            <div className="rounded-lg border border-dashed p-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                First company admin (optional)
-              </p>
-              <div className="mt-3 space-y-3">
-                <Field label="Admin name" htmlFor="company-admin-name">
-                  <Input
-                    id="company-admin-name"
-                    value={createForm.adminName}
-                    onChange={(event) =>
-                      setCreateForm({ ...createForm, adminName: event.target.value })
-                    }
-                  />
-                </Field>
-                <Field label="Admin email" htmlFor="company-admin-email">
-                  <Input
-                    id="company-admin-email"
-                    type="email"
-                    value={createForm.adminEmail}
-                    onChange={(event) =>
-                      setCreateForm({ ...createForm, adminEmail: event.target.value })
-                    }
-                  />
-                </Field>
-                <Field
-                  label="Admin password"
-                  htmlFor="company-admin-password"
-                  hint="Leave blank to generate a one-time temporary password."
-                >
-                  <Input
-                    id="company-admin-password"
-                    type="password"
-                    autoComplete="new-password"
-                    value={createForm.adminPassword}
-                    onChange={(event) =>
-                      setCreateForm({ ...createForm, adminPassword: event.target.value })
-                    }
-                    minLength={12}
-                  />
-                </Field>
-              </div>
-            </div>
-
-            <FormError message={createError} />
-
-            <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending ? "Creating…" : "Create company"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {canCreate ? (
+        <CompanyOnboardingWizard
+          open={createOpen}
+          onOpenChange={setCreateOpen}
+          onCreated={(result, generatedPassword) => {
+            const password = generatedPassword || result.admin?.temporaryPassword;
+            if (result.admin?.email && password) {
+              setAdminCredentials({
+                email: result.admin.email,
+                password,
+              });
+            }
+            setCreateOpen(false);
+          }}
+        />
+      ) : null}
 
       {/* Edit company */}
       <Dialog open={Boolean(editing)} onOpenChange={(open) => !open && setEditing(null)}>

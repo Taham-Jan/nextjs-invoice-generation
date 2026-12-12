@@ -1,11 +1,19 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { headers } from "next/headers";
+import { Instrument_Serif, Manrope } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
+import { getSessionPayloadFromCookies } from "@/lib/auth/session-payload";
 
-const inter = Inter({
+const manrope = Manrope({
   subsets: ["latin"],
-  variable: "--font-inter",
+  variable: "--font-manrope",
+  display: "swap",
+});
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin"],
+  weight: "400",
+  variable: "--font-instrument-serif",
   display: "swap",
 });
 
@@ -27,18 +35,23 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialSession = await getSessionPayloadFromCookies();
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.variable} font-sans antialiased`}>
+      <body className={`${manrope.variable} ${instrumentSerif.variable} font-sans antialiased`}>
         <a href="#main-content" className="skip-to-main">
           Skip to main content
         </a>
-        <Providers>{children}</Providers>
+        <Providers initialSession={initialSession} nonce={nonce}>
+          {children}
+        </Providers>
       </body>
     </html>
   );

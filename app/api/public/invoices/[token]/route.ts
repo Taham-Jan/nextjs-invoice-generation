@@ -10,11 +10,13 @@ import {
   type ActiveTemplate,
 } from "@/lib/services/template-service";
 import { buildInvoiceRenderContext } from "@/lib/services/invoice-render-service";
+import { clientIp } from "@/lib/redis/rate-limit";
 import type { PlatformSettings } from "@/lib/config/settings";
 
 export const GET = createPublicHandler({
   rateLimit: "publicInvoice",
-  rateLimitKey: (request) => `public-invoice:${request.nextUrl.pathname}`,
+  // Throttle by caller, not by token: rotating tokens must not mint new buckets.
+  rateLimitKey: (request) => `public-invoice:${clientIp(request)}`,
   handler: async ({ request }) => {
     const token = request.nextUrl.pathname.split("/").pop() ?? "";
     if (!token || token.length < 16) throw new NotFoundError("Invoice");

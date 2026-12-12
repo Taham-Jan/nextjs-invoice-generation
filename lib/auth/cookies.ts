@@ -62,6 +62,18 @@ export function setCsrfCookie(response: NextResponse, token: string): void {
   });
 }
 
+export function clearCsrfCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: CSRF_COOKIE,
+    value: "",
+    httpOnly: false,
+    secure: isSecure(),
+    sameSite: "lax",
+    path: "/",
+    maxAge: 0,
+  });
+}
+
 export function parseCookies(request: Request): Record<string, string> {
   const header = request.headers.get("cookie");
   if (!header) return {};

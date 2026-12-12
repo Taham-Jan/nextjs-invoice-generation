@@ -1,9 +1,8 @@
 import type { NextRequest, NextResponse } from "next/server";
 import type { IUser } from "@/lib/db/models/user";
 import {
-  ACCESS_COOKIE,
-  CSRF_COOKIE,
-  REFRESH_COOKIE,
+  clearAuthCookies,
+  clearCsrfCookie,
   createCsrfToken,
   setAuthCookies,
   setCsrfCookie,
@@ -64,7 +63,6 @@ export function applySessionCookies(
 }
 
 export function clearSessionCookies(response: NextResponse): void {
-  response.cookies.set({ name: ACCESS_COOKIE, value: "", httpOnly: true, maxAge: 0, path: "/" });
-  response.cookies.set({ name: REFRESH_COOKIE, value: "", httpOnly: true, maxAge: 0, path: "/" });
-  response.cookies.set({ name: CSRF_COOKIE, value: "", httpOnly: false, maxAge: 0, path: "/" });
+  clearAuthCookies(response);
+  clearCsrfCookie(response);
 }
