@@ -20,10 +20,24 @@ export function formatMoneyWithSymbol(value: number, regional: RegionalSettings)
 export function formatDateForSettings(date: Date | string, regional: RegionalSettings): string {
   const d = typeof date === "string" ? new Date(date) : date;
   if (Number.isNaN(d.getTime())) return "";
-  const day = String(d.getDate()).padStart(2, "0");
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const year = d.getFullYear();
-  return joinDateParts(day, month, year, regional);
+  try {
+    const parts = new Intl.DateTimeFormat(regional.locale, {
+      timeZone: regional.timezone,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    }).formatToParts(d);
+    const day = parts.find((part) => part.type === "day")?.value;
+    const month = parts.find((part) => part.type === "month")?.value;
+    const year = Number(parts.find((part) => part.type === "year")?.value);
+    if (!day || !month || !Number.isFinite(year)) return "";
+    return joinDateParts(day, month, year, regional);
+  } catch {
+    // Invalid locale or timezone settings should not make a page fail to render.
+    const day = String(d.getUTCDate()).padStart(2, "0");
+    const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+    return joinDateParts(day, month, d.getUTCFullYear(), regional);
+  }
 }
 
 /**

@@ -112,12 +112,12 @@ export default function InvoicePrintPage() {
               The invoice fonts could not be loaded. Reload the page to try again before printing.
             </p>
           ) : null}
-          {/* Scripts remain blocked; same-origin is only needed for local invoice fonts. */}
+          {/* Scripts remain blocked; allow-modals lets the parent trigger print(). */}
           <iframe
             ref={frameRef}
             title="Invoice document"
             srcDoc={srcDoc}
-            sandbox="allow-same-origin"
+            sandbox="allow-same-origin allow-modals"
             onLoad={() => void handleFrameLoad()}
             className="h-[min(80dvh,1200px)] min-h-[32rem] w-full rounded-lg border bg-white shadow-lg"
           />

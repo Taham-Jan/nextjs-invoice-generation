@@ -25,6 +25,7 @@ import { apiClient, ApiClientError } from "@/lib/api/client";
 import { assignableRoles, ROLE_LABELS, type Role } from "@/lib/config/permissions";
 import type { Pagination as PaginationType, TenantDto, UserDto } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
+import { useFormat } from "@/lib/hooks/use-format";
 
 const inputClass =
   "flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
@@ -49,6 +50,7 @@ const EMPTY_FORM: UserFormState = {
 
 export default function UsersPage() {
   const { can, session } = useSession();
+  const { date } = useFormat();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const actorRole = session?.user.role ?? "company_user";
@@ -222,12 +224,12 @@ export default function UsersPage() {
         header: "Last sign-in",
         render: (user) => (
           <span className="text-xs text-muted-foreground">
-            {user.lastLoginAt ? new Date(user.lastLoginAt).toLocaleDateString() : "Never"}
+            {user.lastLoginAt ? date(user.lastLoginAt) : "Never"}
           </span>
         ),
       },
     ],
-    []
+    [date]
   );
 
   const canCreate = can("user:create");

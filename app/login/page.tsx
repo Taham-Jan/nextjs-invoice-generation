@@ -32,6 +32,9 @@ function LoginForm() {
     setError(null);
     setSubmitting(true);
     try {
+      // A stale token can survive a long-lived login tab. Refresh it first so
+      // the first credential submission carries a matching cookie and header.
+      await apiClient.get<null>("/auth/csrf");
       await apiClient.post("/auth/login", { email, password });
       // Drop any session/API cache from a previous user before navigating.
       queryClient.clear();

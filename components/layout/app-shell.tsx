@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import {
   Building2,
-  ChevronDown,
   FileText,
   LayoutDashboard,
   LogOut,
@@ -96,7 +95,7 @@ const GROUPS: NavGroup[] = [
             tenantOnly: true,
           },
           {
-            label: "Template",
+            label: "Invoice template",
             href: "/settings/templates",
             icon: FileText,
             permission: "template:read",
@@ -108,14 +107,14 @@ const GROUPS: NavGroup[] = [
         label: "Workspace controls",
         items: [
           {
-            label: "Settings",
+            label: "Workspace settings",
             href: "/settings",
             icon: Settings2,
             permission: "settings:read",
             tenantOnly: true,
           },
           {
-            label: "Audit log",
+            label: "Workspace audit log",
             href: "/audit",
             icon: ScrollText,
             permission: "audit:read",
@@ -138,19 +137,19 @@ const GROUPS: NavGroup[] = [
         label: "Platform defaults",
         items: [
           {
-            label: "Settings",
+            label: "Platform settings",
             href: "/admin/settings",
             icon: Settings2,
             permission: "platform:read",
           },
           {
-            label: "Invoice form",
+            label: "Platform invoice form",
             href: "/admin/forms",
             icon: SlidersHorizontal,
             permission: "platform:read",
           },
           {
-            label: "Invoice template",
+            label: "Platform invoice template",
             href: "/admin/templates",
             icon: FileText,
             permission: "platform:read",
@@ -161,7 +160,7 @@ const GROUPS: NavGroup[] = [
         label: "Oversight",
         items: [
           {
-            label: "Audit log",
+            label: "Platform audit log",
             href: "/admin/audit",
             icon: ScrollText,
             permission: "platform:read",
@@ -183,6 +182,7 @@ function initials(name: string): string {
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
+  if (href === "/admin") return pathname === "/admin";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -216,9 +216,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { session, can, logout, isLoading, isLoggingOut } = useSession();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState<Partial<Record<NavGroup["key"], boolean>>>(
-    {}
-  );
 
   const hasTenant = Boolean(session?.user.tenantId);
   const groups = GROUPS.map((group) => ({
@@ -232,12 +229,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       }))
       .filter((section) => section.items.length > 0),
   })).filter((group) => group.sections.length > 0);
+  const navItems = groups.flatMap((group) =>
+    group.sections.flatMap((section) => section.items)
+  );
 
   const showNavSkeleton = isLoading && !session;
 
   const nav = (
     <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Primary">
-      <div className="space-y-2">
+      <ul className="m-0 list-none space-y-1 p-0">
+        <li>
         <Link
           href="/"
           onClick={() => setMobileOpen(false)}
@@ -263,104 +264,39 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
           ) : null}
         </Link>
-
-        {groups.map((group) => {
-          const activeGroup = group.sections.some((section) =>
-            section.items.some((item) => isActive(pathname, item.href))
-          );
-          const expanded = expandedGroups[group.key] ?? activeGroup;
-          const Icon = group.icon;
-          const contentId = `primary-nav-${group.key}`;
-
+        </li>
+        {navItems.map((item) => {
+          const active = isActive(pathname, item.href);
+          const Icon = item.icon;
           return (
-            <section key={group.key} className="pt-3">
-              <button
-                type="button"
-                aria-expanded={expanded}
-                aria-controls={contentId}
-                onClick={() =>
-                  setExpandedGroups((current) => ({ ...current, [group.key]: !expanded }))
-                }
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/80",
-                  activeGroup ? "text-white" : "text-white/65 hover:bg-white/5 hover:text-white"
+                  "group flex items-center gap-3 rounded-lg px-3 py-2 text-[0.82rem] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/80",
+                  active
+                    ? "bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
+                    : "text-white/60 hover:bg-white/6 hover:text-white"
                 )}
               >
-                <span
+                <Icon
                   className={cn(
-                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors",
-                    activeGroup
-                      ? "bg-emerald-400/15 text-emerald-300"
-                      : "bg-white/5 text-white/45 group-hover:text-white/75"
-                  )}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <span className="flex-1 truncate">{group.label}</span>
-                <ChevronDown
-                  className={cn(
-                    "h-4 w-4 shrink-0 text-white/35 transition-transform duration-150 motion-reduce:transition-none",
-                    expanded && "rotate-180"
+                    "h-4 w-4 shrink-0 transition-colors",
+                    active ? "text-emerald-300" : "text-white/35 group-hover:text-white/70"
                   )}
                   aria-hidden="true"
                 />
-              </button>
-
-              <div
-                id={contentId}
-                hidden={!expanded}
-                className="ml-3 mt-1 border-l border-white/10 pl-3"
-              >
-                {group.sections.map((section) => (
-                  <div key={section.label} className="pb-2 last:pb-0">
-                    <h2 className="px-3 pb-1 pt-2 text-[0.59rem] font-semibold uppercase tracking-[0.16em] text-white/35">
-                      {section.label}
-                    </h2>
-                    <ul className="space-y-0.5">
-                      {section.items.map((item) => {
-                        const active = isActive(pathname, item.href);
-                        const Icon = item.icon;
-                        return (
-                          <li key={item.href}>
-                            <Link
-                              href={item.href}
-                              onClick={() => setMobileOpen(false)}
-                              aria-current={active ? "page" : undefined}
-                              className={cn(
-                                "group flex items-center gap-3 rounded-lg px-3 py-2 text-[0.82rem] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/80",
-                                active
-                                  ? "bg-white/12 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]"
-                                  : "text-white/60 hover:bg-white/6 hover:text-white"
-                              )}
-                            >
-                              <Icon
-                                className={cn(
-                                  "h-4 w-4 shrink-0 transition-colors",
-                                  active
-                                    ? "text-emerald-300"
-                                    : "text-white/35 group-hover:text-white/70"
-                                )}
-                                aria-hidden="true"
-                              />
-                              <span className="truncate">{item.label}</span>
-                              {active ? (
-                                <span
-                                  className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400"
-                                  aria-hidden="true"
-                                />
-                              ) : null}
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </section>
+                <span className="truncate">{item.label}</span>
+                {active ? (
+                  <span className="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                ) : null}
+              </Link>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </nav>
   );
 

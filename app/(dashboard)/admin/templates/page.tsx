@@ -9,6 +9,7 @@ import { useSession } from "@/components/providers/session-provider";
 import { apiClient } from "@/lib/api/client";
 import type { ActiveTemplate } from "@/lib/services/template-service";
 import { useToast } from "@/hooks/use-toast";
+import { useFormat } from "@/lib/hooks/use-format";
 
 interface TemplateVersion {
   _id: string;
@@ -25,6 +26,7 @@ interface TemplateResponse {
 
 export default function AdminTemplatePage() {
   const { can } = useSession();
+  const { date } = useFormat();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -99,7 +101,7 @@ export default function AdminTemplatePage() {
                       <span className="text-xs text-muted-foreground">v{version.version}</span>
                     </span>
                     <span className="flex items-center gap-3 text-xs text-muted-foreground">
-                      <span>{new Date(version.createdAt).toLocaleDateString()}</span>
+                      <span>{date(version.createdAt)}</span>
                       {version.isActive ? (
                         <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
                           Active

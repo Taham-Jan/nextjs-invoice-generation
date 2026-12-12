@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { apiClient } from "@/lib/api/client";
 import type { AuditLogDto } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useFormat } from "@/lib/hooks/use-format";
 
 interface AuditResponse {
   data: AuditLogDto[];
@@ -18,19 +19,6 @@ interface AuditResponse {
   page: number;
   limit: number;
   totalPages: number;
-}
-
-function relativeTime(value: string): string {
-  const date = new Date(value);
-  const diff = Date.now() - date.getTime();
-  const minutes = Math.floor(diff / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return date.toLocaleDateString();
 }
 
 function actionTone(action: string): string {
@@ -55,6 +43,7 @@ export function AuditLogTable({
 }) {
   const [action, setAction] = useState("");
   const [page, setPage] = useState(1);
+  const { date } = useFormat();
 
   const query = useQuery({
     queryKey: ["audit", endpoint, { action, page }],
@@ -129,14 +118,14 @@ export function AuditLogTable({
         render: (log) => (
           <span
             className="text-xs text-muted-foreground"
-            title={new Date(log.createdAt).toLocaleString()}
+            title={date(log.createdAt)}
           >
-            {relativeTime(log.createdAt)}
+            {date(log.createdAt)}
           </span>
         ),
       },
     ],
-    [showTenant]
+    [date, showTenant]
   );
 
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {

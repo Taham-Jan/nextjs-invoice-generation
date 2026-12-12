@@ -29,11 +29,13 @@ import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_INVOICE_FORM, type InvoiceFormDefinition } from "@/lib/config/forms";
+import { queryKeys } from "@/lib/query-keys";
 import { PLATFORM_DEFAULTS, type PlatformSettings } from "@/lib/config/settings";
 import { TEMPLATE_FONT_FAMILIES } from "@/lib/config/templates";
 import { apiClient, ApiClientError } from "@/lib/api/client";
 import type { TenantDto } from "@/lib/types";
 import { tenantOnboardingSchema } from "@/lib/validations/entities-schema";
+import { invoiceFormSettingsResponseSchema } from "@/lib/validations/form-response-schema";
 import type { z } from "zod";
 
 type OnboardingInput = z.input<typeof tenantOnboardingSchema>;
@@ -222,7 +224,7 @@ export function CompanyOnboardingWizard({
   } | null>(null);
 
   const platformQuery = useQuery({
-    queryKey: ["settings", "platform"],
+    queryKey: queryKeys.settings.platform,
     queryFn: () =>
       apiClient
         .get<{ settings: PlatformSettings }>("/admin/settings")
@@ -231,11 +233,18 @@ export function CompanyOnboardingWizard({
   });
 
   const formQuery = useQuery({
-    queryKey: ["form", "invoice", "platform"],
-    queryFn: () =>
-      apiClient
-        .get<{ form: { definition: InvoiceFormDefinition } }>("/admin/forms/invoice")
-        .then((result) => result.form.definition),
+    queryKey: queryKeys.invoiceForm.platformDefinition,
+    queryFn: async () => {
+      const response = await apiClient.get<unknown>("/admin/forms/invoice");
+      const parsed = invoiceFormSettingsResponseSchema.safeParse(response);
+      if (!parsed.success) {
+        throw new ApiClientError(
+          "The platform form response was incomplete. Please retry or contact support.",
+          "INVALID_RESPONSE"
+        );
+      }
+      return parsed.data.form.definition;
+    },
     enabled: open,
   });
 

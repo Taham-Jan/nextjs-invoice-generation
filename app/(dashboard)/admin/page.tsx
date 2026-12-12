@@ -32,6 +32,7 @@ import { useSession } from "@/components/providers/session-provider";
 import { apiClient, ApiClientError } from "@/lib/api/client";
 import type { Pagination as PaginationType, TenantDto } from "@/lib/types";
 import { useToast } from "@/hooks/use-toast";
+import { useFormat } from "@/lib/hooks/use-format";
 import { CompanyOnboardingWizard } from "@/components/admin/company-onboarding-wizard";
 
 const inputClass =
@@ -45,6 +46,7 @@ interface EditFormState {
 
 export default function AdminCompaniesPage() {
   const { can } = useSession();
+  const { date } = useFormat();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -176,12 +178,12 @@ export default function AdminCompaniesPage() {
         align: "right",
         render: (tenant) => (
           <span className="text-xs text-muted-foreground">
-            {new Date(tenant.createdAt).toLocaleDateString()}
+            {date(tenant.createdAt)}
           </span>
         ),
       },
     ],
-    []
+    [date]
   );
 
   const canCreate = can("tenant:create");

@@ -4,12 +4,10 @@ import { checkRedisHealth } from "@/lib/redis/client";
 
 export async function GET() {
   const [mongo, redis] = await Promise.all([checkMongoHealth(), checkRedisHealth()]);
-  const healthy = mongo;
+  const healthy = mongo && redis;
   return NextResponse.json(
     {
-      status: healthy ? "ok" : "degraded",
-      services: { mongo, redis },
-      time: new Date().toISOString(),
+      status: healthy ? "ok" : "unavailable",
     },
     { status: healthy ? 200 : 503, headers: { "Cache-Control": "no-store" } }
   );

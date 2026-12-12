@@ -8,12 +8,13 @@ import { LoadingPanel, QueryError } from "@/components/shared/query-state";
 import { useSession } from "@/components/providers/session-provider";
 import apiClient from "@/lib/api/client";
 import type { PlatformSettings } from "@/lib/config/settings";
+import { queryKeys } from "@/lib/query-keys";
 
 export default function AdminSettingsPage() {
   const { can } = useSession();
 
   const query = useQuery({
-    queryKey: ["settings", "platform"],
+    queryKey: queryKeys.settings.platform,
     queryFn: () =>
       apiClient
         .get<{ settings: PlatformSettings }>("/admin/settings")

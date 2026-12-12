@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { endOfDayUtc, formatDate, isValidDate, parseDate, parseDateInput } from "@/lib/utils/date";
+import { PLATFORM_DEFAULTS } from "@/lib/config/settings";
+import { formatDateForSettings } from "@/lib/utils/format";
 
 describe("parseDateInput", () => {
   it("parses DD/MM/YYYY as a UTC calendar date", () => {
@@ -32,6 +34,18 @@ describe("formatDate", () => {
     const date = new Date("2026-01-01T00:00:00.000Z");
     expect(formatDate(date)).toBe("01/01/2026");
     expect(formatDate(date, "YYYY-MM-DD")).toBe("2026-01-01");
+  });
+});
+
+describe("formatDateForSettings", () => {
+  it("formats timestamps in the configured timezone consistently", () => {
+    const timestamp = "2026-01-01T22:30:00.000Z";
+    expect(formatDateForSettings(timestamp, PLATFORM_DEFAULTS.regional)).toBe("02/01/2026");
+  });
+
+  it("uses the configured date order", () => {
+    const regional = { ...PLATFORM_DEFAULTS.regional, dateFormat: "YYYY-MM-DD" as const };
+    expect(formatDateForSettings("2026-01-01T22:30:00.000Z", regional)).toBe("2026-01-02");
   });
 });
 

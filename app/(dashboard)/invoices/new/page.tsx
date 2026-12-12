@@ -15,10 +15,12 @@ import { useFormat } from "@/lib/hooks/use-format";
 import { apiClient, ApiClientError } from "@/lib/api/client";
 import type { CustomerDto, InvoiceDto, ProductDto } from "@/lib/types";
 import type { CustomFieldDefinition, InvoiceFormDefinition } from "@/lib/config/forms";
+import { DEFAULT_INVOICE_FORM } from "@/lib/config/forms";
 import type { PlatformSettings } from "@/lib/config/settings";
 import { calculateInvoiceTotals, calculateLineItem } from "@/lib/services/calculation-service";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
+import { queryKeys } from "@/lib/query-keys";
 
 interface ActiveFormDto {
   id: string | null;
@@ -186,17 +188,20 @@ export default function NewInvoicePage() {
   });
 
   const formQuery = useQuery({
-    queryKey: ["form", "invoice"],
+    queryKey: queryKeys.invoiceForm.activeTenantForm,
     queryFn: () => apiClient.get<{ form: ActiveFormDto }>("/forms/invoice").then((r) => r.form),
   });
 
   const settingsQuery = useQuery({
-    queryKey: ["settings", "tenant"],
+    queryKey: queryKeys.settings.tenant.resolved,
     queryFn: () =>
       apiClient.get<{ settings: PlatformSettings }>("/settings").then((r) => r.settings),
   });
 
   const form = formQuery.data;
+  // Treat an incomplete cached/API form as the platform default so an older
+  // cached response cannot crash the page while form setup is being repaired.
+  const formDefinition: InvoiceFormDefinition = form?.definition ?? DEFAULT_INVOICE_FORM;
   const settings = settingsQuery.data;
 
   useEffect(() => {
@@ -210,11 +215,11 @@ export default function NewInvoicePage() {
   useEffect(() => {
     if (!form) return;
     const defaults: Record<string, unknown> = {};
-    for (const field of form.definition.customFields) {
+    for (const field of formDefinition.customFields) {
       if (field.defaultValue !== undefined) defaults[field.key] = field.defaultValue;
     }
     setCustomFields((current) => ({ ...defaults, ...current }));
-  }, [form]);
+  }, [form, formDefinition]);
 
   const productMap = useMemo(
     () => new Map((productsQuery.data ?? []).map((product) => [product._id, product])),
@@ -260,7 +265,7 @@ export default function NewInvoicePage() {
     (customersQuery.data?.length ?? 0) > 0 &&
     (productsQuery.data?.length ?? 0) > 0;
 
-  const coreFields = form?.definition.coreFields ?? [];
+  const coreFields = formDefinition.coreFields ?? [];
   const visibleCore = (key: string) =>
     coreFields.find((field) => field.key === key)?.visible !== false;
   const coreLabel = (key: string, fallback: string) =>
@@ -269,7 +274,7 @@ export default function NewInvoicePage() {
   const extraSections = useMemo(() => {
     if (!form) return [];
     const customBySection = new Map<string, CustomFieldDefinition[]>();
-    for (const field of form.definition.customFields) {
+    for (const field of formDefinition.customFields) {
       if (!field.visible) continue;
       const list = customBySection.get(field.section) ?? [];
       list.push(field);
@@ -278,11 +283,11 @@ export default function NewInvoicePage() {
     return [...customBySection.entries()]
       .map(([sectionKey, fields]) => ({
         key: sectionKey,
-        section: form.definition.sections.find((item) => item.key === sectionKey),
+        section: formDefinition.sections.find((item) => item.key === sectionKey),
         fields: fields.sort((a, b) => a.order - b.order),
       }))
       .sort((a, b) => (a.section?.order ?? 99) - (b.section?.order ?? 99));
-  }, [form]);
+  }, [form, formDefinition]);
 
   function updateLine(key: string, patch: Partial<LineDraft>) {
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
@@ -914,7 +919,7 @@ export default function NewInvoicePage() {
               <p className="font-semibold text-foreground">{form.name}</p>
               <p className="mt-1">
                 {form.isDefault ? "Platform default form" : `Version ${form.version}`} ·{" "}
-                {form.definition.customFields.filter((field) => field.visible).length} custom fields
+                {formDefinition.customFields.filter((field) => field.visible).length} custom fields
               </p>
             </div>
           ) : null}

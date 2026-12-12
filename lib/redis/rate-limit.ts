@@ -1,5 +1,6 @@
 import { RateLimiterRedis } from "rate-limiter-flexible";
 import { createHash } from "crypto";
+import { isIP } from "node:net";
 import { getEnv } from "@/lib/env";
 import { getRateLimitRedis, redisKey } from "@/lib/redis/client";
 import { logger } from "@/lib/logger";
@@ -134,11 +135,21 @@ export function rateLimitHeaders(result: RateLimitResult): Record<string, string
 }
 
 export function clientIp(request: Request, trustProxy = getEnv().TRUST_PROXY_HEADERS): string {
-  if (trustProxy) {
-    const forwarded = request.headers.get("x-forwarded-for");
-    if (forwarded) return forwarded.split(",")[0].trim();
-    const realIp = request.headers.get("x-real-ip");
-    if (realIp) return realIp.trim();
+  if (!trustProxy) {
+    const env = getEnv();
+    if (env.NODE_ENV === "development") {
+      const hostname = new URL(request.url).hostname.toLowerCase();
+      if (hostname === "localhost" || hostname === "127.0.0.1") return "127.0.0.1";
+      if (hostname === "[::1]" || hostname === "::1") return "::1";
+    }
+    return "unknown";
   }
+
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",", 1)[0]?.trim();
+  if (forwarded && isIP(forwarded)) return forwarded;
+
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp && isIP(realIp)) return realIp;
+
   return "unknown";
 }

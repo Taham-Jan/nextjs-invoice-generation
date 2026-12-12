@@ -7,12 +7,13 @@ import { LoadingPanel, QueryError } from "@/components/shared/query-state";
 import { useSession } from "@/components/providers/session-provider";
 import apiClient from "@/lib/api/client";
 import type { PlatformSettings } from "@/lib/config/settings";
+import { queryKeys } from "@/lib/query-keys";
 
 export default function SettingsPage() {
   const { can, session } = useSession();
 
   const query = useQuery({
-    queryKey: ["settings", "tenant"],
+    queryKey: queryKeys.settings.tenant.workspaceResponse,
     queryFn: () =>
       apiClient.get<{ settings: PlatformSettings; overriddenSections: string[] }>("/settings"),
   });

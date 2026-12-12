@@ -44,6 +44,16 @@ h1, h2, .invoice-title {
 }
 .invoice-number { font-family: "Manrope", Arial, Helvetica, sans-serif; font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
 .invoice-items th { font-weight: 500; }
+.invoice-items { width: 100%; table-layout: fixed; }
+.invoice-items th, .invoice-items td { white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+.invoice-items th, .invoice-items td { padding: 6px !important; }
+.invoice-items th { white-space: normal; }
+.invoice-items th:nth-child(1), .invoice-items td:nth-child(1) { width: 5%; }
+.invoice-items th:nth-child(2), .invoice-items td:nth-child(2) { width: 38%; white-space: normal; overflow-wrap: break-word; }
+.invoice-items th:nth-child(3), .invoice-items td:nth-child(3) { width: 8%; }
+.invoice-items th:nth-child(4), .invoice-items td:nth-child(4) { width: 15%; }
+.invoice-items th:nth-child(5), .invoice-items td:nth-child(5) { width: 14%; }
+.invoice-items th:nth-child(6), .invoice-items td:nth-child(6) { width: 20%; }
 .invoice-amount { font-weight: 500; font-variant-numeric: lining-nums tabular-nums; }
 .invoice-total { font-family: "Manrope", Arial, Helvetica, sans-serif; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 </style>`;
@@ -58,7 +68,8 @@ const PRINT_STYLES = `<style data-invoice-print-styles>
   tfoot { display: table-footer-group; }
   tr, img { break-inside: avoid; page-break-inside: avoid; }
   img { max-width: 100% !important; height: auto !important; object-fit: contain; }
-  th, td { overflow-wrap: anywhere; }
+  .invoice-items th, .invoice-items td { overflow-wrap: normal; word-break: normal; }
+  .invoice-items td:nth-child(2) { overflow-wrap: break-word; }
   .no-print { display: none !important; }
 }
 </style>`;

@@ -52,4 +52,14 @@ describe("composeInvoiceDocument", () => {
     expect(result).toContain("font-variant-numeric: lining-nums tabular-nums");
     expect(result).toContain('<h1 class="invoice-title">INVOICE</h1>');
   });
+
+  it("keeps item columns readable at print width", () => {
+    const result = composeInvoiceDocument(document("<table class=\"invoice-items\"></table>"));
+
+    expect(result).toContain(".invoice-items { width: 100%; table-layout: fixed; }");
+    expect(result).toContain(".invoice-items th, .invoice-items td { padding: 6px !important; }");
+    expect(result).toContain(".invoice-items th { white-space: normal; }");
+    expect(result).toContain(".invoice-items th:nth-child(6), .invoice-items td:nth-child(6) { width: 20%; }");
+    expect(result).not.toContain("th, td { overflow-wrap: anywhere; }");
+  });
 });

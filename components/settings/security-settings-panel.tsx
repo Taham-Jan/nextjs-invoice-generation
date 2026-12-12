@@ -6,6 +6,7 @@ import { Field, FormError } from "@/components/shared/field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient, ApiClientError } from "@/lib/api/client";
+import { queryKeys } from "@/lib/query-keys";
 import type { PlatformSettings, SecuritySettings } from "@/lib/config/settings";
 import { useToast } from "@/hooks/use-toast";
 
@@ -55,7 +56,7 @@ export function SecuritySettingsPanel({
       });
     },
     onSuccess: ({ settings }) => {
-      queryClient.setQueryData(["settings", "platform"], settings);
+      queryClient.setQueryData(queryKeys.settings.platform, settings);
       void queryClient.invalidateQueries({ queryKey: ["settings"] });
       toast({ title: "Security policy saved" });
       setError(null);

@@ -7,39 +7,9 @@ import { LoadingPanel, QueryError } from "@/components/shared/query-state";
 import { useSession } from "@/components/providers/session-provider";
 import { ApiClientError, apiClient } from "@/lib/api/client";
 import type { InvoiceFormDefinition } from "@/lib/config/forms";
-import { formDefinitionSchema } from "@/lib/validations/form-schema";
 import { useToast } from "@/hooks/use-toast";
-import { z } from "zod";
-
-interface FormResponse {
-  form: {
-    id: string | null;
-    version: number;
-    name: string;
-    definition: InvoiceFormDefinition;
-    isDefault: boolean;
-  };
-  versions: Array<{ _id: string; version: number; name: string; isActive: boolean; createdAt: string }>;
-}
-
-const formResponseSchema = z.object({
-  form: z.object({
-    id: z.string().nullable(),
-    version: z.number().int().positive(),
-    name: z.string().min(1),
-    definition: formDefinitionSchema,
-    isDefault: z.boolean(),
-  }),
-  versions: z.array(
-    z.object({
-      _id: z.string(),
-      version: z.number().int().positive(),
-      name: z.string(),
-      isActive: z.boolean(),
-      createdAt: z.string(),
-    })
-  ),
-});
+import { queryKeys } from "@/lib/query-keys";
+import { invoiceFormSettingsResponseSchema } from "@/lib/validations/form-response-schema";
 
 export default function AdminFormSettingsPage() {
   const { can } = useSession();
@@ -47,17 +17,17 @@ export default function AdminFormSettingsPage() {
   const queryClient = useQueryClient();
 
   const query = useQuery({
-    queryKey: ["form", "invoice", "platform"],
+    queryKey: queryKeys.invoiceForm.platformSettingsResponse,
     queryFn: async () => {
       const response = await apiClient.get<unknown>("/admin/forms/invoice");
-      const parsed = formResponseSchema.safeParse(response);
+      const parsed = invoiceFormSettingsResponseSchema.safeParse(response);
       if (!parsed.success) {
         throw new ApiClientError(
           "The platform form response was incomplete. Please retry or contact support.",
           "INVALID_RESPONSE"
         );
       }
-      return parsed.data satisfies FormResponse;
+      return parsed.data;
     },
   });
 
@@ -67,7 +37,7 @@ export default function AdminFormSettingsPage() {
       title: "Platform form saved",
       description: "Workspaces without an override now use this form.",
     });
-    await queryClient.invalidateQueries({ queryKey: ["form", "invoice", "platform"] });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.invoiceForm.root });
   }
 
   const data = query.data;
