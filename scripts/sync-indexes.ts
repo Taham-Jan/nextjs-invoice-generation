@@ -11,11 +11,11 @@ async function main() {
   await connectDB();
 
   for (const [name, model] of Object.entries(models)) {
-    if (!model || typeof (model as { syncIndexes?: unknown }).syncIndexes !== "function") {
+    if (!model || typeof (model as { createIndexes?: unknown }).createIndexes !== "function") {
       continue;
     }
-    await (model as { syncIndexes: () => Promise<unknown> }).syncIndexes();
-    console.log(`✓ Synced indexes for ${name}`);
+    await (model as { createIndexes: () => Promise<unknown> }).createIndexes();
+    console.log(`✓ Created or verified schema indexes for ${name}`);
   }
 
   await mongoose.disconnect();

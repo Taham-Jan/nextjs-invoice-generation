@@ -133,7 +133,7 @@ Audit records include actor, role, tenant, target, IP, user agent, and timestamp
 - [ ] Serve over HTTPS and keep `COOKIE_SECURE=true` (the default in production).
 - [ ] Put MongoDB and Redis on private interfaces; enable Redis auth/TLS as appropriate.
 - [ ] Set `TRUST_PROXY_HEADERS=true` only behind a proxy that overwrites forwarding headers.
-- [ ] Run `npm run db:sync-indexes` on deploy.
+- [ ] Run `npm run db:sync-indexes` on deploy to create or verify schema indexes. Review any obsolete-index removal as a separate migration; this command does not drop indexes.
 - [ ] Seed the Super Admin from environment values, then remove the bootstrap password from the environment if possible.
 - [ ] Monitor audit logs and authentication failures.
 - [ ] Back up MongoDB; treat Redis as disposable.

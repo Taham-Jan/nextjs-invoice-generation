@@ -84,7 +84,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 | `npm run db:seed` | Seed platform settings, default form/template, and Super Admin. |
 | `npm run seed:super-admin` | Seed only the Super Admin (idempotent). |
 | `npm run db:reset` | **Destructive.** Drops the database. Requires `CONFIRM_DB_RESET=yes` and refuses to run when `NODE_ENV=production`. |
-| `npm run db:sync-indexes` | Sync MongoDB indexes. |
+| `npm run db:sync-indexes` | Create or verify schema indexes without dropping existing indexes. |
 
 ## Roles & permissions
 
@@ -204,5 +204,5 @@ The test suite covers invoice calculations, permission matrices, sanitization, t
 - Set `AUTH_SECRET`, `PASSWORD_PEPPER`, and `RATE_LIMIT_SALT`; the app refuses to start in production without them.
 - Set `COOKIE_SECURE=true` and `TRUST_PROXY_HEADERS=true` only when a trusted reverse proxy terminates TLS and overwrites forwarding headers.
 - Run MongoDB and Redis 7 on private network interfaces. Never expose Redis publicly; use authentication and TLS where required.
-- Run `npm run db:sync-indexes` during deployment.
+- Run `npm run db:sync-indexes` during deployment to create or verify schema indexes. Removing obsolete indexes requires a separately reviewed migration; this command never drops them.
 - Seed the Super Admin with `npm run seed:super-admin` (or `npm run db:seed` for a fresh install).
